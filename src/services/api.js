@@ -3,9 +3,29 @@
  * Ortak backend ile konuşur. Dinamik VITE_API_BASE ve kriptografik Bearer token kullanır.
  */
 
-const API_BASE = (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE) 
-  ? import.meta.env.VITE_API_BASE 
-  : 'http://localhost:5000/api';
+export const getRuntimeApiBase = () => {
+  const envBase =
+    typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE
+      ? import.meta.env.VITE_API_BASE.trim()
+      : '';
+  if (envBase) return envBase.replace(/\/$/, '');
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) {
+      return '';
+    }
+  }
+  return 'http://localhost:5000/api';
+};
+
+const API_BASE = getRuntimeApiBase();
+
+async function apiFetch(path, options = {}) {
+  if (!API_BASE) {
+    throw new Error('Static deployment mode: backend API is not configured.');
+  }
+  return fetch(`${API_BASE}${path}`, options);
+}
 
 let activeToken = typeof localStorage !== 'undefined' ? localStorage.getItem('kk_auth_token') : null;
 
@@ -34,8 +54,10 @@ const getHeaders = (userId = null) => {
 export const api = {
   // Sağlık Kontrolü
   async checkHealth() {
+    if (!API_BASE) return null;
     try {
-      const res = await fetch('http://localhost:5000/health', {
+      const healthUrl = `${API_BASE.replace(/\/api$/, '')}/health`;
+      const res = await fetch(healthUrl, {
         headers: getHeaders()
       });
       return await res.json();
@@ -47,7 +69,7 @@ export const api = {
   // Beta Durumu
   async getBetaStatus() {
     try {
-      const res = await fetch(`${API_BASE}/beta/status`, { headers: getHeaders() });
+      const res = await apiFetch('/beta/status', { headers: getHeaders() });
       return await res.json();
     } catch {
       return {
@@ -62,7 +84,7 @@ export const api = {
   // Beta Geri Bildirim Gönder
   async sendBetaFeedback(feedbackData, userId) {
     try {
-      const res = await fetch(`${API_BASE}/beta/feedback`, {
+      const res = await apiFetch('/beta/feedback', {
         method: 'POST',
         headers: getHeaders(userId),
         body: JSON.stringify(feedbackData)
@@ -77,7 +99,7 @@ export const api = {
   // Beta Geri Bildirimlerini Getir (Admin)
   async getBetaFeedbacks(userId) {
     try {
-      const res = await fetch(`${API_BASE}/beta/feedback`, {
+      const res = await apiFetch('/beta/feedback', {
         headers: getHeaders(userId)
       });
       if (!res.ok) return [];
@@ -90,7 +112,7 @@ export const api = {
   // Beta Geri Bildirim Durumunu Güncelle (Admin)
   async updateFeedbackStatus(id, status, userId) {
     try {
-      const res = await fetch(`${API_BASE}/beta/feedback/${id}`, {
+      const res = await apiFetch(`/beta/feedback/${id}`, {
         method: 'PATCH',
         headers: getHeaders(userId),
         body: JSON.stringify({ status })
@@ -104,7 +126,7 @@ export const api = {
   // Beta Testçilerini Getir (Admin)
   async getBetaTesters(userId) {
     try {
-      const res = await fetch(`${API_BASE}/beta/testers`, {
+      const res = await apiFetch('/beta/testers', {
         headers: getHeaders(userId)
       });
       if (!res.ok) return null;
@@ -117,7 +139,7 @@ export const api = {
   // Beta Davet Kodu / Testçi Ekle (Admin)
   async addBetaTesterOrCode(data, userId) {
     try {
-      const res = await fetch(`${API_BASE}/beta/testers`, {
+      const res = await apiFetch('/beta/testers', {
         method: 'POST',
         headers: getHeaders(userId),
         body: JSON.stringify(data)
@@ -131,7 +153,7 @@ export const api = {
   // Sayfa İlerlemesini Backend'e Kaydet
   async updateProgress(userBookId, currentPage, status, userId) {
     try {
-      const res = await fetch(`${API_BASE}/user-books/${userBookId}/progress`, {
+      const res = await apiFetch(`/user-books/${userBookId}/progress`, {
         method: 'PATCH',
         headers: getHeaders(userId),
         body: JSON.stringify({ currentPage, status })
@@ -145,7 +167,7 @@ export const api = {
   // Seans Kaydet
   async saveSession(sessionData, userId) {
     try {
-      const res = await fetch(`${API_BASE}/sessions`, {
+      const res = await apiFetch('/sessions', {
         method: 'POST',
         headers: getHeaders(userId),
         body: JSON.stringify(sessionData)
@@ -159,7 +181,7 @@ export const api = {
   // Beta Davet Kodu / E-posta Doğrulama
   async verifyBetaCode(inviteCode, email) {
     try {
-      const res = await fetch(`${API_BASE}/beta/verify-code`, {
+      const res = await apiFetch('/beta/verify-code', {
         method: 'POST',
         headers: getHeaders(),
         body: JSON.stringify({ inviteCode, email })
@@ -173,7 +195,7 @@ export const api = {
   // Kapalı Beta Katılım Başvurusu
   async applyBeta(formData) {
     try {
-      const res = await fetch(`${API_BASE}/beta/apply`, {
+      const res = await apiFetch('/beta/apply', {
         method: 'POST',
         headers: getHeaders(),
         body: JSON.stringify(formData)
@@ -187,7 +209,7 @@ export const api = {
   // Yeni Okur Kaydı (Kapalı Beta Davet Kodu ile)
   async register(userData) {
     try {
-      const res = await fetch(`${API_BASE}/auth/register`, {
+      const res = await apiFetch('/auth/register', {
         method: 'POST',
         headers: getHeaders(),
         body: JSON.stringify(userData)
@@ -205,7 +227,7 @@ export const api = {
   // Giriş Yap (E-posta + Şifre)
   async login(email, password) {
     try {
-      const res = await fetch(`${API_BASE}/auth/login`, {
+      const res = await apiFetch('/auth/login', {
         method: 'POST',
         headers: getHeaders(),
         body: JSON.stringify({ email, password })
@@ -228,7 +250,7 @@ export const api = {
   // Kurucu Hesabı Bilgilerini Güncelle
   async updateFounderProfile(data) {
     try {
-      const res = await fetch(`${API_BASE}/auth/founder-profile`, {
+      const res = await apiFetch('/auth/founder-profile', {
         method: 'PATCH',
         headers: getHeaders(),
         body: JSON.stringify(data)
@@ -242,7 +264,7 @@ export const api = {
   // Beta Ayarlarını Güncelle (Restricted mode vs.)
   async updateBetaSettings(settings, userId) {
     try {
-      const res = await fetch(`${API_BASE}/beta/settings`, {
+      const res = await apiFetch('/beta/settings', {
         method: 'PATCH',
         headers: getHeaders(userId),
         body: JSON.stringify(settings)

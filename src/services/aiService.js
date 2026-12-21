@@ -10,6 +10,7 @@ import {
   loadEncryptedLocalSecret,
   sanitizeText
 } from './securityService.js';
+import { getRuntimeApiBase } from './api.js';
 
 const STORAGE_KEYS = {
   PROVIDER: 'kenar_ai_provider', // 'auto' | 'gemini' | 'openai' | 'builtin'
@@ -139,26 +140,25 @@ async function tryLiveLLM(systemPrompt, userPrompt) {
   }
 
   // 2. İsteğe bağlı ortak backend (/api/ai/chat) varsa dene
-  try {
-    const apiBase =
-      typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_API_BASE
-        ? import.meta.env.VITE_API_BASE
-        : 'http://localhost:5000/api';
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
-    const res = await fetch(`${apiBase}/ai/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ systemPrompt, prompt: userPrompt }),
-      signal: controller.signal
-    });
-    clearTimeout(timer);
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.reply) return { text: data.reply, source: data.source || 'server-ai' };
+  const apiBase = getRuntimeApiBase();
+  if (apiBase) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(`${apiBase}/ai/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ systemPrompt, prompt: userPrompt }),
+        signal: controller.signal
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.reply) return { text: data.reply, source: data.source || 'server-ai' };
+      }
+    } catch {
+      // Backend çalışmıyorsa sorunsuz yerel motora geç
     }
-  } catch {
-    // Backend çalışmıyorsa sorunsuz yerel motora geç
   }
 
   return null;
