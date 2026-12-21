@@ -1,238 +1,251 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Home,
+  Compass,
+  BookOpen,
+  MessageCircle,
+  Sparkles,
+  Heart,
+  PlusSquare,
+  Menu,
+  Radio,
+  BarChart3,
+  Users,
+  Settings,
+  Sun,
+  Moon,
+  Shield,
+  ShieldCheck,
+  MessageSquarePlus,
+  LogOut
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { KenarLogo } from './KenarLogo';
-import { FEATURED_COVERS } from '../../data/featuredBooksCovers';
-import { BookCover } from './BookCover';
 
 export const Sidebar = () => {
-  const { 
-    activeTab, 
-    setActiveTab, 
-    currentUser, 
+  const {
+    activeTab,
+    setActiveTab,
+    currentUser,
     setViewingUserId,
-    openRoom
+    setIsNotifOpen,
+    setIsCreatePostOpen,
+    notifications,
+    rooms,
+    theme,
+    setAppTheme,
+    setIsBetaFeedbackOpen,
+    isAdminUser,
+    logoutUser
   } = useApp();
+
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (moreRef.current && !moreRef.current.contains(e.target)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const unreadNotifs = (notifications || []).filter(n => !n.read).length;
+  const avatarUrl =
+    currentUser?.avatar ||
+    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&h=300&q=80';
 
   const handleNavClick = (tabId) => {
     if (tabId === 'profile') {
       setViewingUserId(null);
     }
     setActiveTab(tabId);
+    setMoreOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const avatarUrl = currentUser?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&h=300&q=80';
+  const navItems = [
+    { id: 'feed', label: 'Ana Sayfa', icon: Home, activeMatch: activeTab === 'feed' },
+    {
+      id: 'research',
+      label: 'Keşfet & Kitap Ara',
+      icon: Compass,
+      activeMatch: activeTab === 'research' || activeTab === 'folder_detail' || activeTab === 'book_detail'
+    },
+    {
+      id: 'library',
+      label: 'Kitaplığım',
+      icon: BookOpen,
+      activeMatch: activeTab === 'library'
+    },
+    {
+      id: 'rooms',
+      label: 'Kitap Odaları',
+      icon: MessageCircle,
+      activeMatch: activeTab === 'rooms' || activeTab === 'room_detail',
+      badge: (rooms || []).length > 0 ? (rooms || []).length : null
+    },
+    {
+      id: 'ai',
+      label: 'Kenar AI',
+      icon: Sparkles,
+      activeMatch: activeTab === 'ai',
+      isAI: true
+    }
+  ];
 
   return (
-    <aside className="sidebar">
-      {/* Şık Kenar Vektör Logosu & Başlık */}
-      <div 
-        className="brand-container" 
-        onClick={() => handleNavClick('feed')}
-        style={{ padding: '4px 6px 22px 6px', cursor: 'pointer' }}
-        title="Kenar Ana Sayfa"
-      >
+    <aside className="ig-sidebar">
+      <div className="ig-sidebar-brand" onClick={() => handleNavClick('feed')} title="Kenar Ana Sayfa">
         <KenarLogo size={34} showText={true} />
       </div>
 
-      {/* Navigasyon Listesi */}
-      <nav className="navlist">
-        <button 
-          className={`navitem ${activeTab === 'feed' ? 'active' : ''}`}
-          onClick={() => handleNavClick('feed')}
-        >
-          <svg className="icon" viewBox="0 0 24 24">
-            <path d="M4 11l8-7 8 7M6 10v9a1 1 0 0 0 1 1h4v-6h2v6h4a1 1 0 0 0 1-1v-9"/>
-          </svg>
-          Akış
+      <nav className="ig-nav-list">
+        {navItems.map(item => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              className={`ig-nav-btn ${item.activeMatch ? 'active' : ''}`}
+              onClick={() => handleNavClick(item.id)}
+              title={item.label}
+            >
+              <span className="ig-nav-icon-wrap">
+                <Icon
+                  size={23}
+                  strokeWidth={item.activeMatch ? 2.5 : 1.9}
+                  color={item.isAI ? '#6366f1' : 'currentColor'}
+                />
+                {item.badge && <span className="ig-nav-badge">{item.badge}</span>}
+              </span>
+              <span className="ig-nav-label">{item.label}</span>
+              {item.isAI && <span className="ig-ai-pill-tag">YAPAY ZEKA</span>}
+            </button>
+          );
+        })}
+
+        <button className="ig-nav-btn" onClick={() => setIsNotifOpen(true)} title="Bildirimler">
+          <span className="ig-nav-icon-wrap">
+            <Heart size={23} strokeWidth={1.9} />
+            {unreadNotifs > 0 && <span className="ig-nav-badge">{unreadNotifs}</span>}
+          </span>
+          <span className="ig-nav-label">Bildirimler</span>
         </button>
-        <button 
-          className={`navitem ${activeTab === 'rooms' || activeTab === 'room_detail' ? 'active' : ''}`}
-          onClick={() => handleNavClick('rooms')}
+
+        <button
+          className="ig-nav-btn"
+          onClick={() => setIsCreatePostOpen(true)}
+          title="Yeni Kitap Gönderisi veya Alıntı Oluştur"
         >
-          <svg className="icon" viewBox="0 0 24 24">
-            <path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5c-1.3 0-2.5-.28-3.6-.78L4 20l1.02-4.6A8.5 8.5 0 1 1 21 11.5z"/>
-          </svg>
-          Kitap Odaları
+          <span className="ig-nav-icon-wrap">
+            <PlusSquare size={23} strokeWidth={1.9} />
+          </span>
+          <span className="ig-nav-label">Oluştur</span>
         </button>
-        <button 
-          className={`navitem ${activeTab === 'research' || activeTab === 'folder_detail' || activeTab === 'book_detail' ? 'active' : ''}`}
-          onClick={() => handleNavClick('research')}
+
+        <button
+          className={`ig-nav-btn ${activeTab === 'profile' ? 'active' : ''}`}
+          onClick={() => handleNavClick('profile')}
+          title="Profilim"
         >
-          <svg className="icon" viewBox="0 0 24 24">
-            <circle cx="11" cy="11" r="7"/>
-            <path d="M21 21l-4.3-4.3"/>
-          </svg>
-          Kitap Ara
-        </button>
-        <button 
-          className={`navitem ${activeTab === 'profiles' ? 'active' : ''}`}
-          onClick={() => handleNavClick('profiles')}
-        >
-          <svg className="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-            <circle cx="9" cy="7" r="4"></circle>
-            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-          </svg>
-          Okur Profilleri
+          <span className="ig-nav-icon-wrap">
+            <img
+              src={avatarUrl}
+              alt={currentUser?.fullName || 'Profil'}
+              style={{
+                width: '26px',
+                height: '26px',
+                borderRadius: '50%',
+                objectFit: 'cover',
+                border: activeTab === 'profile' ? '2px solid var(--ig-text)' : '1px solid var(--ig-border)'
+              }}
+            />
+          </span>
+          <span className="ig-nav-label">Profil</span>
         </button>
       </nav>
 
-      {/* Popüler Odalar — Geniş, Ferah ve Şık Kitap Kartları */}
-      <div className="side-section" style={{ marginTop: '22px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 4px 10px' }}>
-          <span className="side-title" style={{ padding: 0 }}>
-            Popüler Odalar
-          </span>
-          <button 
-            onClick={() => handleNavClick('rooms')}
-            style={{ 
-              background: 'none', 
-              border: 'none', 
-              color: 'var(--color-primary, #C88A58)', 
-              fontSize: '0.78rem', 
-              fontWeight: 600, 
-              cursor: 'pointer',
-              padding: '0 2px'
-            }}
-            title="Tüm Odaları Gör"
-          >
-            Tümü →
-          </button>
-        </div>
-        
-        {/* 1. Kayıp Zamanın İzinde */}
-        <button 
-          className="sidebar-room-card" 
-          onClick={() => openRoom({ 
-            title: FEATURED_COVERS.kayip_zaman.title, 
-            author: FEATURED_COVERS.kayip_zaman.author, 
-            cover: FEATURED_COVERS.kayip_zaman.cover,
-            coverImage: FEATURED_COVERS.kayip_zaman.cover,
-            members: '412 üye · Eylül seçkisi' 
-          })}
-        >
-          <div className="sidebar-room-cover">
-            <BookCover 
-              src={FEATURED_COVERS.kayip_zaman.cover} 
-              title={FEATURED_COVERS.kayip_zaman.title || "Kayıp Zamanın İzinde"}
-              alt="Kayıp Zamanın İzinde"
-            />
-          </div>
-          <div className="sidebar-room-body">
-            <div className="sidebar-room-title" title="Kayıp Zamanın İzinde">
-              Kayıp Zamanın İzinde
-            </div>
-            <div className="sidebar-room-author">
-              Marcel Proust
-            </div>
-            <div className="sidebar-room-meta">
-              <span className="live-dot" />
-              <span>412 okur · Canlı</span>
-            </div>
-          </div>
-        </button>
+      <div className="ig-sidebar-footer" ref={moreRef}>
+        {moreOpen && (
+          <div className="ig-more-popover">
+            <button className="ig-more-item" onClick={() => handleNavClick('live_reading')}>
+              <Radio size={18} color="#10b981" />
+              <span>Canlı Okuma & Sesler</span>
+            </button>
+            <button className="ig-more-item" onClick={() => handleNavClick('stats')}>
+              <BarChart3 size={18} color="#f59e0b" />
+              <span>Okuma İstatistiklerim</span>
+            </button>
+            <button className="ig-more-item" onClick={() => handleNavClick('profiles')}>
+              <Users size={18} />
+              <span>Okur & Yazar Rehberi</span>
+            </button>
 
-        {/* 2. Beyaz Gece */}
-        <button 
-          className="sidebar-room-card" 
-          onClick={() => openRoom({ 
-            title: FEATURED_COVERS.beyaz_gece.title, 
-            author: FEATURED_COVERS.beyaz_gece.author, 
-            cover: FEATURED_COVERS.beyaz_gece.cover,
-            coverImage: FEATURED_COVERS.beyaz_gece.cover,
-            members: '298 üye' 
-          })}
-        >
-          <div className="sidebar-room-cover">
-            <BookCover 
-              src={FEATURED_COVERS.beyaz_gece.cover} 
-              title={FEATURED_COVERS.beyaz_gece.title || "Beyaz Gece"}
-              alt="Beyaz Gece"
-            />
-          </div>
-          <div className="sidebar-room-body">
-            <div className="sidebar-room-title" title="Beyaz Gece">
-              Beyaz Gece
-            </div>
-            <div className="sidebar-room-author">
-              Fyodor Dostoyevski
-            </div>
-            <div className="sidebar-room-meta">
-              <span className="live-dot" />
-              <span>298 okur · Canlı</span>
-            </div>
-          </div>
-        </button>
+            <div className="ig-more-divider" />
 
-        {/* 3. Sessiz Ev */}
-        <button 
-          className="sidebar-room-card" 
-          onClick={() => openRoom({ 
-            title: FEATURED_COVERS.sessiz_ev.title, 
-            author: FEATURED_COVERS.sessiz_ev.author, 
-            cover: FEATURED_COVERS.sessiz_ev.cover,
-            coverImage: FEATURED_COVERS.sessiz_ev.cover,
-            members: '175 üye' 
-          })}
-        >
-          <div className="sidebar-room-cover">
-            <BookCover 
-              src={FEATURED_COVERS.sessiz_ev.cover} 
-              title={FEATURED_COVERS.sessiz_ev.title || "Sessiz Ev"}
-              alt="Sessiz Ev"
-            />
-          </div>
-          <div className="sidebar-room-body">
-            <div className="sidebar-room-title" title="Sessiz Ev">
-              Sessiz Ev
-            </div>
-            <div className="sidebar-room-author">
-              Orhan Pamuk
-            </div>
-            <div className="sidebar-room-meta">
-              <span className="live-dot" />
-              <span>175 okur · Canlı</span>
-            </div>
-          </div>
-        </button>
-      </div>
-
-      {/* Profil Mini Kartı */}
-      <div className="sidebar-bottom">
-        <button 
-          className="profile-mini" 
-          onClick={() => handleNavClick('profile')}
-          title="Profilime Git"
-        >
-          <div style={{ position: 'relative' }}>
-            <div 
-              className="avatar" 
-              style={{ 
-                backgroundImage: `url(${avatarUrl})`,
-                backgroundColor: '#8B4A34',
-                backgroundSize: 'cover',
-                backgroundPosition: 'center',
-                boxShadow: '0 2px 6px rgba(0,0,0,0.12)'
+            <button className="ig-more-item" onClick={() => handleNavClick('security')}>
+              <ShieldCheck size={18} color="#10b981" />
+              <span>Güvenlik & Şifreleme</span>
+            </button>
+            <button
+              className="ig-more-item"
+              onClick={() => {
+                setAppTheme(theme === 'dark' ? 'light' : 'dark');
+                setMoreOpen(false);
               }}
-            />
-            {/* Çevrimiçi Yeşil Durum Noktası */}
-            <span style={{
-              position: 'absolute',
-              bottom: '0',
-              right: '0',
-              width: '9px',
-              height: '9px',
-              borderRadius: '50%',
-              backgroundColor: '#34C759',
-              border: '2px solid var(--bg-sidebar)'
-            }} />
+            >
+              {theme === 'dark' ? <Sun size={18} color="#fbbf24" /> : <Moon size={18} />}
+              <span>{theme === 'dark' ? 'Aydınlık Moda Geç' : 'Karanlık Moda Geç'}</span>
+            </button>
+            <button className="ig-more-item" onClick={() => handleNavClick('settings')}>
+              <Settings size={18} />
+              <span>Ayarlar & Temalar</span>
+            </button>
+            <button
+              className="ig-more-item"
+              onClick={() => {
+                setIsBetaFeedbackOpen(true);
+                setMoreOpen(false);
+              }}
+            >
+              <MessageSquarePlus size={18} />
+              <span>Geri Bildirim Gönder</span>
+            </button>
+
+            {isAdminUser() && (
+              <button className="ig-more-item" onClick={() => handleNavClick('admin')}>
+                <Shield size={18} color="#f59e0b" />
+                <span>Yönetim Paneli</span>
+              </button>
+            )}
+
+            <div className="ig-more-divider" />
+
+            <button
+              className="ig-more-item"
+              style={{ color: 'var(--ig-like)' }}
+              onClick={() => {
+                setMoreOpen(false);
+                logoutUser();
+              }}
+            >
+              <LogOut size={18} />
+              <span>Çıkış Yap</span>
+            </button>
           </div>
-          <div>
-            <div className="n">{currentUser?.fullName || 'Ayşe Yılmaz'}</div>
-            <div className="u">@{currentUser?.username || 'ayseyilmaz'}</div>
-          </div>
+        )}
+
+        <button
+          className={`ig-nav-btn ${moreOpen ? 'active' : ''}`}
+          onClick={() => setMoreOpen(prev => !prev)}
+          title="Daha fazla araç ve güvenlik"
+        >
+          <span className="ig-nav-icon-wrap">
+            <Menu size={23} strokeWidth={2} />
+          </span>
+          <span className="ig-nav-label">Daha Fazla</span>
         </button>
       </div>
     </aside>

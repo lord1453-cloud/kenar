@@ -65,16 +65,16 @@ router.get('/rooms', (req, res) => {
 });
 
 router.post('/rooms', requireAuth, (req, res) => {
-  const { name, description, bookId, maxParticipants } = req.body;
+  const { name, description, bookId, maxParticipants } = req.body || {};
   
-  if (!name || name.trim().length === 0) {
+  if (!name || String(name).trim().length === 0) {
     return res.status(400).json({ error: 'Oda adı zorunludur.' });
   }
 
   const newRoom = {
     id: `room-${Date.now()}`,
-    name: name.trim(),
-    description: description || 'Sessiz okuma odası',
+    name: sanitizeInput(String(name), 80),
+    description: sanitizeInput(String(description || 'Sessiz okuma odası'), 400),
     hostId: req.user.id,
     bookId: bookId || null,
     participants: [req.user.id],

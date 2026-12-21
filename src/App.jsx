@@ -44,6 +44,9 @@ import { BetaFeedbackModal } from './components/common/BetaFeedbackModal';
 import { ReadingTimerModal } from './components/timer/ReadingTimerModal';
 import { FloatingTimerBar } from './components/timer/FloatingTimerBar';
 import { SessionSummaryModal } from './components/timer/SessionSummaryModal';
+import { KenarAIView } from './components/ai/KenarAIView';
+import { StatsView } from './components/stats/StatsView';
+import { SecurityCenterView } from './components/settings/SecurityCenterView';
 
 const AppContent = () => {
   const { 
@@ -67,16 +70,19 @@ const AppContent = () => {
   }
 
   return (
-    <div className="app">
+    <div className="app ig-shell">
       {/* Sol Panel Navigasyonu */}
       <Sidebar />
 
       {/* Ana İçerik Alanı */}
-      <div className="main">
+      <div className="main ig-main">
         <Header />
 
         <main style={{ minHeight: 'calc(100vh - 70px)' }}>
           {activeTab === 'feed' && <FeedView />}
+          {activeTab === 'ai' && <KenarAIView />}
+          {activeTab === 'stats' && <StatsView />}
+          {activeTab === 'security' && <SecurityCenterView />}
           {activeTab === 'rooms' && <RoomsView />}
           {activeTab === 'room_detail' && <RoomChatView />}
           {activeTab === 'research' && <ResearchView />}

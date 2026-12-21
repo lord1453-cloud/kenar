@@ -1,7 +1,31 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { db } from '../db/database.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'kk-secret-session-key-production-secure-2026';
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const SECRET_FILE = path.resolve(__dirname, '..', 'db', '.session-secret');
+
+function loadOrCreateSessionSecret() {
+  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 32) {
+    return process.env.JWT_SECRET;
+  }
+  try {
+    if (fs.existsSync(SECRET_FILE)) {
+      const existing = fs.readFileSync(SECRET_FILE, 'utf8').trim();
+      if (existing.length >= 32) return existing;
+    }
+    const generated = crypto.randomBytes(48).toString('hex');
+    fs.writeFileSync(SECRET_FILE, generated, { encoding: 'utf8', mode: 0o600 });
+    return generated;
+  } catch {
+    return crypto.randomBytes(48).toString('hex');
+  }
+}
+
+const JWT_SECRET = loadOrCreateSessionSecret();
 
 /**
  * Kriptografik HMAC SHA-256 Oturum Belirteci (Session Token) Oluşturucu
@@ -57,7 +81,11 @@ export const platformMiddleware = (req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('X-XSS-Protection', '1; mode=block');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; frame-ancestors 'none'; base-uri 'self'");
   
   next();
 };
@@ -229,10 +257,15 @@ export const createRateLimiter = ({
 /**
  * Girdi Temizleyici (XSS & HTML Injection Koruması)
  */
-export const sanitizeInput = (text) => {
+export const sanitizeInput = (text, maxLength = 2000) => {
   if (typeof text !== 'string') return text;
   return text
+    .replace(/\u0000/g, '')
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/<iframe\b[^<]*(?:(?!<\/iframe>)<[^<]*)*<\/iframe>/gi, '')
+    .replace(/on\w+\s*=/gi, '')
+    .replace(/javascript:/gi, '')
     .replace(/[<>]/g, (tag) => ({ '<': '&lt;', '>': '&gt;' }[tag] || tag))
-    .trim();
+    .trim()
+    .slice(0, maxLength);
 };

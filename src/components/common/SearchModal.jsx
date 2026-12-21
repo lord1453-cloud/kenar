@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Search, Book, User, MessagesSquare, ArrowRight } from 'lucide-react';
+import { Search, Book, ArrowRight, Sparkles } from 'lucide-react';
 import { Modal } from './Modal';
 import { useApp } from '../../context/AppContext';
 import { BookCover } from './BookCover';
+import { semanticSearchBooks } from '../../services/aiService';
 
 export const SearchModal = () => {
   const { 
@@ -22,10 +23,11 @@ export const SearchModal = () => {
 
   const cleanQ = query.trim().toLowerCase();
 
-  const matchingBooks = cleanQ ? books.filter(b => b.title.toLowerCase().includes(cleanQ)) : [];
+  const semanticBooks = cleanQ ? semanticSearchBooks(query, books, 8) : [];
+  const matchingBooks = semanticBooks.length > 0 ? semanticBooks.map(s => s.book) : (cleanQ ? books.filter(b => b.title.toLowerCase().includes(cleanQ)) : []);
   const matchingAuthors = cleanQ ? books.filter(b => b.author.toLowerCase().includes(cleanQ)) : [];
   const matchingUsers = cleanQ ? users.filter(u => u.fullName.toLowerCase().includes(cleanQ) || u.username.toLowerCase().includes(cleanQ)) : [];
-  const matchingRooms = cleanQ ? rooms.filter(r => r.name.toLowerCase().includes(cleanQ) || r.description.toLowerCase().includes(cleanQ)) : [];
+  const matchingRooms = cleanQ ? rooms.filter(r => (r.name || r.title || '').toLowerCase().includes(cleanQ) || (r.description || '').toLowerCase().includes(cleanQ)) : [];
 
   const handleSelectBook = (bookId) => {
     setSelectedBookId(bookId);
@@ -47,24 +49,47 @@ export const SearchModal = () => {
     <Modal
       isOpen={isSearchOpen}
       onClose={() => setIsSearchOpen(false)}
-      title="Luku'da Ara"
+      title="Kenar'da & AI ile Ara"
       maxWidth="620px"
     >
       <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {/* Search Input */}
-        <div style={{ position: 'relative' }}>
-          <Search 
-            size={18} 
-            style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} 
-          />
-          <input
-            type="text"
-            autoFocus
-            placeholder="Kitap başlığı, yazar adı, kullanıcı veya kulüp odası..."
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            style={{ width: '100%', paddingLeft: '42px', fontSize: '1rem' }}
-          />
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: 1 }}>
+            <Search 
+              size={18} 
+              style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-dim)' }} 
+            />
+            <input
+              type="text"
+              autoFocus
+              placeholder="Kitap, yazar, ruh hali (örn: kısa hüzünlü)..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              style={{ width: '100%', paddingLeft: '42px', fontSize: '0.96rem' }}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setIsSearchOpen(false);
+              setActiveTab('ai');
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '10px 13px',
+              borderRadius: '10px',
+              background: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+              color: '#fff',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              border: 'none',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            <Sparkles size={14} /> AI'ya Sor
+          </button>
         </div>
 
         {/* Category Filter Pills */}

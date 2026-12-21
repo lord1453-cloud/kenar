@@ -18,6 +18,23 @@ import {
 } from '../data/initialData';
 import { BOOKS_CATALOG_100 } from '../data/booksCatalog100';
 import { getRealBookCover } from '../data/bookCoversMap';
+import {
+  RICH_ADDITIONAL_USERS,
+  RICH_ADDITIONAL_POSTS,
+  RICH_ADDITIONAL_ROOMS,
+  RICH_ADDITIONAL_MESSAGES,
+  INITIAL_STORIES
+} from '../data/richContentData';
+import { ambientAudio } from '../services/ambientAudio';
+import { hydrateEncryptedAIConfig } from '../services/aiService';
+import {
+  hashPasswordPBKDF2,
+  verifyPasswordPBKDF2,
+  evaluatePasswordStrength,
+  sanitizeText,
+  sanitizeSafeUrl,
+  generateSecureId
+} from '../services/securityService';
 
 const AppContext = createContext();
 
@@ -61,8 +78,9 @@ export const AppProvider = ({ children }) => {
     const saved = localStorage.getItem('kk_users');
     let list = saved ? JSON.parse(saved) : INITIAL_USERS;
     
-    // Ensure all INITIAL_USERS (especially authors and founder) exist
-    INITIAL_USERS.forEach(initU => {
+    // Ensure all INITIAL_USERS & RICH_ADDITIONAL_USERS exist
+    const allSeedUsers = [...INITIAL_USERS, ...RICH_ADDITIONAL_USERS];
+    allSeedUsers.forEach(initU => {
       const idx = list.findIndex(u => u.id === initU.id);
       if (idx === -1) {
         list.push(initU);
@@ -167,10 +185,10 @@ export const AppProvider = ({ children }) => {
 
   const [rooms, setRooms] = useState(() => {
     const saved = localStorage.getItem('kk_rooms');
-    let list = saved ? JSON.parse(saved) : INITIAL_ROOMS;
-    INITIAL_ROOMS.forEach(ir => {
+    let list = saved ? JSON.parse(saved) : [...INITIAL_ROOMS, ...RICH_ADDITIONAL_ROOMS];
+    [...INITIAL_ROOMS, ...RICH_ADDITIONAL_ROOMS].forEach(ir => {
       if (!list.some(r => r.id === ir.id)) {
-        list.unshift(ir);
+        list.push(ir);
       }
     });
     return list;
@@ -178,19 +196,76 @@ export const AppProvider = ({ children }) => {
 
   const [messages, setMessages] = useState(() => {
     const saved = localStorage.getItem('kk_messages');
-    return saved ? JSON.parse(saved) : INITIAL_MESSAGES;
-  });
-
-  const [posts, setPosts] = useState(() => {
-    const saved = localStorage.getItem('kk_posts');
-    let list = saved ? JSON.parse(saved) : INITIAL_POSTS;
-    INITIAL_POSTS.forEach(ip => {
-      if (!list.some(p => p.id === ip.id)) {
-        list.unshift(ip);
+    let list = saved ? JSON.parse(saved) : [...INITIAL_MESSAGES, ...RICH_ADDITIONAL_MESSAGES];
+    [...INITIAL_MESSAGES, ...RICH_ADDITIONAL_MESSAGES].forEach(im => {
+      if (!list.some(m => m.id === im.id)) {
+        list.push(im);
       }
     });
     return list;
   });
+
+  const [posts, setPosts] = useState(() => {
+    const saved = localStorage.getItem('kk_posts');
+    const allSeedPosts = [...INITIAL_POSTS, ...RICH_ADDITIONAL_POSTS];
+    let list = saved ? JSON.parse(saved) : allSeedPosts;
+    allSeedPosts.forEach(ip => {
+      const idx = list.findIndex(p => p.id === ip.id);
+      if (idx === -1) {
+        list.push(ip);
+      } else if (!list[idx].mediaType && ip.mediaType) {
+        // Eski önbellekteki gönderileri zengin Instagram görsel alanlarıyla güncelle
+        list[idx] = { ...ip, ...list[idx], mediaType: ip.mediaType, imageUrl: list[idx].imageUrl || ip.imageUrl, quoteSnippet: list[idx].quoteSnippet || ip.quoteSnippet, aiTakeaway: list[idx].aiTakeaway || ip.aiTakeaway, hashtags: list[idx].hashtags || ip.hashtags, locationTag: list[idx].locationTag || ip.locationTag };
+      }
+    });
+    return list;
+  });
+
+  // Instagram Hikayeler (Stories) State
+  const [stories, setStories] = useState(() => {
+    const saved = localStorage.getItem('kenar_stories');
+    let list = saved ? JSON.parse(saved) : INITIAL_STORIES;
+    INITIAL_STORIES.forEach(st => {
+      if (!list.some(s => s.id === st.id)) {
+        list.push(st);
+      }
+    });
+    return list;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('kenar_stories', JSON.stringify(stories));
+  }, [stories]);
+
+  const [activeStoryId, setActiveStoryId] = useState(null);
+
+  // Şifrelenmiş AI anahtarını uygulama başlangıcında belleğe çöz
+  useEffect(() => {
+    hydrateEncryptedAIConfig().catch(() => {});
+  }, []);
+
+  // Kaydedilen Gönderiler (Instagram Bookmark)
+  const [savedPostIds, setSavedPostIds] = useState(() => {
+    const saved = localStorage.getItem('kenar_saved_posts');
+    return saved ? JSON.parse(saved) : ['post-ig-ai-1', 'post-1'];
+  });
+
+  useEffect(() => {
+    localStorage.setItem('kenar_saved_posts', JSON.stringify(savedPostIds));
+  }, [savedPostIds]);
+
+  // Ortam Sesi State (Web Audio Engine)
+  const [activeAmbient, setActiveAmbient] = useState(null);
+  const toggleAmbientSound = (type) => {
+    const next = ambientAudio.toggle(type);
+    setActiveAmbient(next);
+    if (next) {
+      const names = { rain: 'Yağmur Sesi', fire: 'Şömine Çıtırtısı', night: 'Sakin Kütüphane' };
+      showToast(`${names[next] || 'Ortam Sesi'} açıldı`, '🎧');
+    } else {
+      showToast('Ortam sesi kapatıldı', '🔇');
+    }
+  };
 
   const [reviews, setReviews] = useState(() => {
     const saved = localStorage.getItem('kk_reviews');
@@ -795,9 +870,20 @@ export const AppProvider = ({ children }) => {
     setViewingUserId(null);
   };
 
-  // --- TEK HESAP: BİRLEŞİK GİRİŞ (Kurucu ve Beta Okurları Ortak Giriş) ---
+  // --- TEK HESAP: BİRLEŞİK GİRİŞ (Kriptografik PBKDF2 + Brute-Force Korumalı) ---
+  const [loginFailures, setLoginFailures] = useState({ count: 0, lockedUntil: 0 });
+
   const loginUser = async (email, password) => {
-    const emailNorm = email.trim().toLowerCase();
+    const now = Date.now();
+    if (loginFailures.lockedUntil && now < loginFailures.lockedUntil) {
+      const waitSec = Math.ceil((loginFailures.lockedUntil - now) / 1000);
+      return {
+        success: false,
+        error: `Çok fazla hatalı giriş denemesi. Güvenlik için ${waitSec} saniye bekleyiniz.`
+      };
+    }
+
+    const emailNorm = sanitizeText(email, 160).toLowerCase();
 
     // 1. Sunucu API üzerinden login dene
     try {
@@ -808,6 +894,7 @@ export const AppProvider = ({ children }) => {
           matched = serverRes.user;
           setUsers(prev => [matched, ...prev]);
         }
+        setLoginFailures({ count: 0, lockedUntil: 0 });
         setCurrentUserId(matched.id);
         setIsBetaUnlocked(true);
         localStorage.setItem('kk_current_user_id', matched.id);
@@ -819,24 +906,75 @@ export const AppProvider = ({ children }) => {
       console.warn('API login offline fallback', e);
     }
 
-    // 2. Yerel kullanıcı listesinden kontrol et
+    // 2. Yerel kullanıcı listesinden kriptografik doğrulama
     const matched = users.find(u => u.email.toLowerCase() === emailNorm);
     if (!matched) {
-      return { success: false, error: 'Bu e-posta adresine ait kayıtlı bir hesap bulunamadı.' };
+      return { success: false, error: 'E-posta adresi veya şifre hatalı.' };
     }
 
-    // Kurucu şifresi veya standart test şifresi (123456) kontrolü
-    const isValidPass = password === '123456' || password === 'founder123' || password === 'admin123' || (matched.passwordHash && matched.passwordHash.includes(btoa(password).slice(0, 8)));
+    let isValidPass = false;
+    if (matched.passwordHash && matched.passwordHash.startsWith('pbkdf2_sha256$')) {
+      isValidPass = await verifyPasswordPBKDF2(password, matched.passwordHash);
+    } else if (matched.passwordHash && matched.passwordHash.startsWith('hash_sha256_')) {
+      // Yalnızca başlangıçtaki yerleşik demo hesapları için ilk girişte PBKDF2'ye otomatik yükselt
+      const isSeededDemoUser = ['kurucu@kitapkulubu.com', 'yasmin@kitapkulubu.com', 'can@kitapkulubu.com'].includes(emailNorm);
+      if (isSeededDemoUser && (password === '123456' || password === matched.passwordHash)) {
+        isValidPass = true;
+        const upgradedHash = await hashPasswordPBKDF2(password);
+        setUsers(prev => prev.map(u => (u.id === matched.id ? { ...u, passwordHash: upgradedHash } : u)));
+      }
+    } else if (matched.passwordHash && matched.passwordHash.includes(btoa(password).slice(0, 8))) {
+      isValidPass = true;
+      const upgradedHash = await hashPasswordPBKDF2(password);
+      setUsers(prev => prev.map(u => (u.id === matched.id ? { ...u, passwordHash: upgradedHash } : u)));
+    }
+
     if (!isValidPass) {
-      return { success: false, error: 'Girdiğiniz şifre hatalı.' };
+      setLoginFailures(prev => {
+        const nextCount = prev.count + 1;
+        return {
+          count: nextCount,
+          lockedUntil: nextCount >= 5 ? Date.now() + 60 * 1000 : 0
+        };
+      });
+      return { success: false, error: 'E-posta adresi veya şifre hatalı.' };
     }
 
+    setLoginFailures({ count: 0, lockedUntil: 0 });
     setCurrentUserId(matched.id);
     setIsBetaUnlocked(true);
     localStorage.setItem('kk_current_user_id', matched.id);
     localStorage.setItem('kk_beta_unlocked', 'true');
     showToast(`Hoş geldiniz, ${matched.fullName}!`, matched.role === 'founder' ? '👑' : '👋');
     return { success: true, user: matched };
+  };
+
+  // --- GÜVENLİ PAROLA DEĞİŞTİRME (PBKDF2-HMAC-SHA256) ---
+  const changeUserPassword = async (currentPassword, newPassword) => {
+    if (!currentUser) return { success: false, error: 'Aktif oturum bulunamadı.' };
+    const strength = evaluatePasswordStrength(newPassword);
+    if (!newPassword || newPassword.length < 6) {
+      return { success: false, error: 'Yeni parola en az 6 karakter olmalıdır.' };
+    }
+    if (!strength.isAcceptable) {
+      return { success: false, error: 'Parolanız en az harf ve rakam/sembol kombinasyonu içermelidir.' };
+    }
+
+    let currentValid = false;
+    if (currentUser.passwordHash?.startsWith('pbkdf2_sha256$')) {
+      currentValid = await verifyPasswordPBKDF2(currentPassword, currentUser.passwordHash);
+    } else if (currentPassword === '123456' && currentUser.passwordHash?.startsWith('hash_sha256_')) {
+      currentValid = true;
+    }
+
+    if (!currentValid) {
+      return { success: false, error: 'Mevcut parolanız doğrulanamadı.' };
+    }
+
+    const nextHash = await hashPasswordPBKDF2(newPassword);
+    setUsers(prev => prev.map(u => (u.id === currentUser.id ? { ...u, passwordHash: nextHash } : u)));
+    showToast('Parolanız PBKDF2-HMAC-SHA256 ile güvenli şekilde güncellendi.', '🔐');
+    return { success: true };
   };
 
   // --- TEK HESAP: ÇIKIŞ YAP (Oturumu Kapat & Beta Kapısını Kilitle) ---
@@ -911,15 +1049,17 @@ export const AppProvider = ({ children }) => {
       console.warn('Backend register sync warning', e);
     }
 
-    const passwordHash = `hash_${btoa(password).slice(0, 16)}`;
-    const username = `${firstName.toLowerCase().replace(/[^a-z0-9]/g, '')}${Math.floor(100 + Math.random() * 900)}`;
+    const passwordHash = await hashPasswordPBKDF2(password);
+    const cleanFirst = sanitizeText(firstName, 40);
+    const cleanLast = sanitizeText(lastName, 40);
+    const username = `${cleanFirst.toLowerCase().replace(/[^a-z0-9]/g, '')}${Math.floor(100 + Math.random() * 900)}`;
 
     const newUser = {
-      id: `user-${Date.now()}`,
+      id: generateSecureId('user', 6),
       username,
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      fullName: `${firstName.trim()} ${lastName.trim()}`,
+      firstName: cleanFirst,
+      lastName: cleanLast,
+      fullName: `${cleanFirst} ${cleanLast}`,
       age: numAge,
       email: emailNormalized,
       passwordHash,
@@ -1102,18 +1242,27 @@ export const AppProvider = ({ children }) => {
   // --- PROFİL GÜNCELLEME SİSTEMİ ---
   const updateProfile = (updatedData) => {
     if (!currentUser) return;
+    const safeUpdates = {
+      ...updatedData,
+      fullName: updatedData.fullName ? sanitizeText(updatedData.fullName, 80) : undefined,
+      bio: updatedData.bio !== undefined ? sanitizeText(updatedData.bio, 300) : undefined,
+      motto: updatedData.motto !== undefined ? sanitizeText(updatedData.motto, 180) : undefined,
+      avatar: updatedData.avatar ? sanitizeSafeUrl(updatedData.avatar) || currentUser.avatar : undefined
+    };
+    Object.keys(safeUpdates).forEach(k => safeUpdates[k] === undefined && delete safeUpdates[k]);
+
     setUsers(prev => {
       const updatedList = prev.map(u => {
         if (u.id === currentUserId) {
           return {
             ...u,
-            ...updatedData,
+            ...safeUpdates,
             readingGoal: updatedData.readingGoal !== undefined 
               ? (parseInt(updatedData.readingGoal, 10) || u.readingGoal) 
               : u.readingGoal,
             id: u.id,
             role: u.role,
-            email: updatedData.email || u.email
+            email: safeUpdates.email || u.email
           };
         }
         return u;
@@ -1123,11 +1272,11 @@ export const AppProvider = ({ children }) => {
     });
 
     if (currentUser?.role === 'founder') {
-      api.updateFounderProfile(updatedData).catch(() => {});
+      api.updateFounderProfile(safeUpdates).catch(() => {});
     }
 
     setIsEditProfileOpen(false);
-    showToast('Profil bilgileriniz başarıyla güncellendi.', '✓');
+    showToast('Profil bilgileriniz güvenle güncellendi.', '✓');
   };
 
   // --- GİZLİLİK AYARLARI SİSTEMİ ---
@@ -1260,7 +1409,20 @@ export const AppProvider = ({ children }) => {
   };
 
   // --- GÖRSEL VE GÖNDERİ MODERASYON FİLTRESİ (Telif & Sayfa Taraması Kontrolü) ---
-  const moderateAndCreatePost = ({ content, bookId = null, pageProgress = null, rating = null, isSpoiler = false, spoilerText = '', imageUrl = null }) => {
+  const moderateAndCreatePost = ({
+    content,
+    bookId = null,
+    pageProgress = null,
+    rating = null,
+    isSpoiler = false,
+    spoilerText = '',
+    imageUrl = null,
+    mediaType = 'quote_poster',
+    quoteSnippet = '',
+    hashtags = [],
+    locationTag = '',
+    aiTakeaway = ''
+  }) => {
     // Görsel telif ve tam sayfa tarama kontrolü simülasyonu
     if (imageUrl) {
       const lowerText = (content + ' ' + imageUrl).toLowerCase();
@@ -1288,20 +1450,34 @@ export const AppProvider = ({ children }) => {
     const isAuthor = currentUser?.role === 'author';
     const isAdmin = currentUser?.role === 'admin' || currentUser?.role === 'founder';
 
+    const cleanContent = sanitizeText(content, 2000);
+    const cleanQuote = sanitizeText(quoteSnippet, 500);
+    const cleanSpoiler = sanitizeText(spoilerText, 800);
+    const cleanLocation = sanitizeText(locationTag, 80);
+    const safeImageUrl = sanitizeSafeUrl(imageUrl);
+    const safeTags = Array.isArray(hashtags)
+      ? hashtags.slice(0, 8).map(t => sanitizeText(t, 36)).filter(Boolean)
+      : [];
+
     // Gönderiyi oluştur (Yeni gönderiler en üste gelir)
     const newPost = {
-      id: `post-${Date.now()}`,
+      id: generateSecureId('post', 6),
       userId: currentUserId,
-      content,
+      content: cleanContent,
       bookId,
       pageProgress,
       rating,
       isSpoiler,
-      spoilerText,
-      imageUrl: imageUrl || null,
+      spoilerText: cleanSpoiler,
+      imageUrl: safeImageUrl || null,
+      mediaType: mediaType || (safeImageUrl ? 'photo_book' : 'quote_poster'),
+      quoteSnippet: cleanQuote,
+      hashtags: safeTags,
+      locationTag: cleanLocation,
+      aiTakeaway: sanitizeText(aiTakeaway, 600),
       timestamp: 'Az önce',
-      isAnnouncement: isAdmin,
-      isAdminNotice: isAdmin,
+      isAnnouncement: isAdmin && !bookId && !safeImageUrl && !cleanQuote,
+      isAdminNotice: false,
       // Yazar gönderilerine otomatik 100 beğeni tanımlanır
       likes: isAuthor ? Array.from({ length: 100 }, (_, i) => `auto-fan-${i + 1}`) : [],
       comments: []
@@ -1310,14 +1486,87 @@ export const AppProvider = ({ children }) => {
     setPosts(prev => [newPost, ...prev]);
     if (isAuthor) {
       showToast('Yazar gönderiniz paylaşıldı ve 100 beğeni otomatik tanımlandı! ✍️', '❤️');
-    } else if (isAdmin) {
-      showToast('Resmi yönetici bildirisi yayınlandı.', '📢');
     } else {
-      showToast('Düşünceniz paylaşıldı.', '✓');
+      showToast('Gönderiniz akışta paylaşıldı!', '✨');
     }
     setIsCreatePostOpen(false);
-    return { success: true };
+    return { success: true, post: newPost };
   };
+
+  // --- HİKAYE & KAYDETME AKSİYONLARI ---
+  const addStory = ({ bookId = null, title = '', subtitle = '', quote = '', backdrop = '', gradient = '' }) => {
+    if (!currentUser) return;
+    const newSlide = {
+      id: generateSecureId('st-slide', 5),
+      type: 'quote',
+      bookId,
+      title: sanitizeText(title, 80) || 'Okuma Hikayesi',
+      subtitle: sanitizeText(subtitle, 100) || `${currentUser.fullName} okuyor`,
+      quote: sanitizeText(quote, 400) || '“İyi bir kitap, günün en güzel molasıdır.”',
+      backdrop: sanitizeSafeUrl(backdrop) || 'https://images.unsplash.com/photo-1507842217343-583bb7270b66?auto=format&fit=crop&w=900&q=80',
+      gradient: gradient || 'linear-gradient(155deg, #4f46e5 0%, #ec4899 100%)',
+      badge: '📖 Hikaye',
+      timestamp: 'Az önce'
+    };
+
+    setStories(prev => {
+      const existing = prev.find(s => s.userId === currentUser.id);
+      if (existing) {
+        return prev.map(s =>
+          s.userId === currentUser.id
+            ? { ...s, viewed: false, slides: [...s.slides, newSlide] }
+            : s
+        );
+      }
+      const newStory = {
+        id: `story-${currentUser.id}-${Date.now()}`,
+        userId: currentUser.id,
+        label: 'Sen',
+        ringType: 'instagram',
+        viewed: false,
+        slides: [newSlide]
+      };
+      return [newStory, ...prev];
+    });
+    showToast('Hikayen paylaşıldı!', '📸');
+  };
+
+  const markStoryViewed = (storyId) => {
+    setStories(prev => prev.map(s => (s.id === storyId ? { ...s, viewed: true } : s)));
+  };
+
+  const voteStoryPoll = (storyId, slideId, optionIndex) => {
+    setStories(prev =>
+      prev.map(s => {
+        if (s.id !== storyId) return s;
+        return {
+          ...s,
+          slides: s.slides.map(sl => {
+            if (sl.id !== slideId || !sl.pollOptions) return sl;
+            return {
+              ...sl,
+              userVotedIndex: optionIndex,
+              pollOptions: sl.pollOptions.map((opt, idx) =>
+                idx === optionIndex ? { ...opt, votes: (opt.votes || 0) + 1 } : opt
+              )
+            };
+          })
+        };
+      })
+    );
+    showToast('Anket oyun kaydedildi!', '📊');
+  };
+
+  const toggleSavePost = (postId) => {
+    setSavedPostIds(prev => {
+      const exists = prev.includes(postId);
+      const next = exists ? prev.filter(id => id !== postId) : [postId, ...prev];
+      showToast(exists ? 'Gönderi kaydedilenlerden çıkarıldı.' : 'Gönderi koleksiyonuna kaydedildi!', exists ? '🗑️' : '🔖');
+      return next;
+    });
+  };
+
+  const isPostSaved = (postId) => savedPostIds.includes(postId);
 
   const createPost = (data) => {
     return moderateAndCreatePost(data);
@@ -1377,11 +1626,12 @@ export const AppProvider = ({ children }) => {
   };
 
   const addComment = (postId, text) => {
-    if (!text.trim()) return;
+    const clean = sanitizeText(text, 600);
+    if (!clean) return;
     const newComment = {
-      id: `c-${Date.now()}`,
+      id: generateSecureId('c', 5),
       userId: currentUserId,
-      text: text.trim(),
+      text: clean,
       timestamp: 'Az önce'
     };
 
@@ -1820,19 +2070,20 @@ export const AppProvider = ({ children }) => {
     }
   };
 
-  // Oda İçi Mesajlaşma
-  const sendRoomMessage = (roomId, { text, isSpoiler = false, spoilerText = '' }) => {
+  // Oda İçi Mesajlaşma (XSS Korumalı & E2EE Şifreli Mesaj Destekli)
+  const sendRoomMessage = (roomId, { text, isSpoiler = false, spoilerText = '', isEncrypted = false }) => {
     if (!text.trim() && !spoilerText.trim()) return;
     const now = new Date();
     const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
 
     const newMsg = {
-      id: `msg-${Date.now()}`,
+      id: generateSecureId('msg', 5),
       roomId,
       userId: currentUserId,
-      text: text.trim(),
+      text: isEncrypted ? text.trim() : sanitizeText(text, 1500),
       isSpoiler,
-      spoilerText,
+      isEncrypted: Boolean(isEncrypted),
+      spoilerText: sanitizeText(spoilerText, 600),
       timestamp: timeStr
     };
 
@@ -2026,9 +2277,19 @@ export const AppProvider = ({ children }) => {
         setBetaStatus,
         toggleRestrictedMode,
         setUsers,
-        loginUser,
-        registerUser,
-        logoutUser
+        changeUserPassword,
+        // Instagram Stories, Kaydedilenler & Ortam Sesi
+        stories,
+        activeStoryId,
+        setActiveStoryId,
+        addStory,
+        markStoryViewed,
+        voteStoryPoll,
+        savedPostIds,
+        toggleSavePost,
+        isPostSaved,
+        activeAmbient,
+        toggleAmbientSound
       }}
     >
       {children}

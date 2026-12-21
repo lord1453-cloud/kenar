@@ -27,3 +27,4 @@ mobile/.expo/
 
 .vercel
 .env*
+server/db/.session-secret

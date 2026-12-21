@@ -1,259 +1,622 @@
-import React from 'react';
+import React, { useState, useRef, useEffect } from 'react';
+import {
+  Plus,
+  Send,
+  Sparkles,
+  AlertTriangle,
+  Eye,
+  Lock,
+  Unlock,
+  Sliders,
+  ArrowLeft,
+  ShieldCheck,
+  Search
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { FEATURED_COVERS } from '../../data/featuredBooksCovers';
 import { BookCover } from '../common/BookCover';
-import { Plus, Sliders, Shield, Users, Sparkles, MessageCircle, Folder } from 'lucide-react';
-import { APPLE_FOLDER_COLORS } from '../profile/ProfileFoldersModal';
-import '../../styles/research-folders.css';
+import { generateRoomAIHelp, detectSpoilerRisk } from '../../services/aiService';
+import { encryptAESGCM, decryptAESGCM } from '../../services/securityService';
 
 export const RoomsView = () => {
-  const { openRoom, rooms, books, openCustomizeRoom, setIsCreateRoomOpen } = useApp();
+  const {
+    rooms,
+    messages,
+    sendRoomMessage,
+    users,
+    books,
+    currentUser,
+    openCustomizeRoom,
+    setViewingUserId,
+    setActiveTab,
+    showToast
+  } = useApp();
 
-  // Her ay otomatik olarak hesaplanacak şekilde o ay en çok okunan 3 kitabın kapak resimleri
-  const topReadBooksOfMonth = [...(books || [])]
-    .sort((a, b) => (b.readersCount || 0) - (a.readersCount || 0))
-    .slice(0, 3);
+  const [selectedId, setSelectedId] = useState(rooms[1]?.id || rooms[0]?.id || 'room-1');
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [searchRoom, setSearchRoom] = useState('');
+  const [inputText, setInputText] = useState('');
+  const [isSpoiler, setIsSpoiler] = useState(false);
+  const [revealedMsgSpoilers, setRevealedMsgSpoilers] = useState({});
+  const [aiTyping, setAiTyping] = useState(false);
+  const [aiFeedNotes, setAiFeedNotes] = useState({});
 
-  // Varsayılan zengin edebi odalar
-  const defaultRoomsList = [
-    {
-      id: 'room-1',
-      title: FEATURED_COVERS.kayip_zaman.title,
-      name: FEATURED_COVERS.kayip_zaman.title,
-      author: FEATURED_COVERS.kayip_zaman.author,
-      cover: FEATURED_COVERS.kayip_zaman.cover,
-      coverImage: FEATURED_COVERS.kayip_zaman.cover,
-      icon: '🏛️',
-      sub: '412 üye · Eylül seçkisi',
-      members: 412,
-      folderColor: '#8B4A34',
-      backColor: '#6B3725',
-      description: 'Zamanın akışkanlığı ve madlen keki hatıraları üzerine sakin edebi tahliller.'
-    },
-    {
-      id: 'room-2',
-      title: FEATURED_COVERS.beyaz_gece.title,
-      name: FEATURED_COVERS.beyaz_gece.title,
-      author: FEATURED_COVERS.beyaz_gece.author,
-      cover: FEATURED_COVERS.beyaz_gece.cover,
-      coverImage: FEATURED_COVERS.beyaz_gece.cover,
-      icon: '🌌',
-      sub: '298 üye',
-      members: 298,
-      folderColor: '#455C46',
-      backColor: '#2F4030',
-      description: 'St. Petersburg\'un beyaz gecelerinde hayalperest genç ile Nastenka\'nın buluşması.'
-    },
-    {
-      id: 'room-3',
-      title: FEATURED_COVERS.sessiz_ev.title,
-      name: FEATURED_COVERS.sessiz_ev.title,
-      author: FEATURED_COVERS.sessiz_ev.author,
-      cover: FEATURED_COVERS.sessiz_ev.cover,
-      coverImage: FEATURED_COVERS.sessiz_ev.cover,
-      icon: '☕',
-      sub: '175 üye',
-      members: 175,
-      folderColor: '#A9832E',
-      backColor: '#7A5E1F',
-      description: 'Cennethisar konağında üç torun ve geçmişin kırılgan siyasi hafızası.'
-    },
-    {
-      id: 'room-4',
-      title: FEATURED_COVERS.korluk.title,
-      name: FEATURED_COVERS.korluk.title,
-      author: FEATURED_COVERS.korluk.author,
-      cover: FEATURED_COVERS.korluk.cover,
-      coverImage: FEATURED_COVERS.korluk.cover,
-      icon: '🕯️',
-      sub: '89 üye',
-      members: 89,
-      folderColor: '#5856D6',
-      backColor: '#403EB0',
-      description: 'Beyaz körlük salgını ve karantinadaki insanın varoluşsal ahlak sınavı.'
-    }
-  ];
+  // E2EE Oda Şifreleme Anahtarı (AES-256-GCM)
+  const [roomKeys, setRoomKeys] = useState({});
+  const [showKeyInput, setShowKeyInput] = useState(false);
+  const [keyDraft, setKeyDraft] = useState('');
+  const [decryptedTexts, setDecryptedTexts] = useState({});
 
-  // AppContext'teki özel odaları entegre et
-  const customRooms = (rooms || []).filter(r => 
-    !defaultRoomsList.some(dr => dr.id === r.id || dr.title === r.name || dr.title === r.title)
-  ).map((r, idx) => {
-    const colorObj = APPLE_FOLDER_COLORS[idx % APPLE_FOLDER_COLORS.length];
-    return {
-      id: r.id,
-      title: r.title || r.name,
-      name: r.name || r.title,
-      author: r.author || 'Edebi Topluluk',
-      cover: r.coverImage || r.cover,
-      coverImage: r.coverImage || r.cover,
-      icon: r.icon || '📖',
-      sub: `${(r.members || []).length || 1} üye`,
-      members: (r.members || []).length || 1,
-      folderColor: colorObj.hex,
-      backColor: colorObj.backHex,
-      description: r.description || 'Topluluk kitap okuma ve değerlendirme odası.'
+  const messagesEndRef = useRef(null);
+
+  const activeRoom = rooms.find(r => r.id === selectedId) || rooms[0];
+  const roomMessages = messages.filter(m => m.roomId === activeRoom?.id);
+  const activeBook = activeRoom?.bookId ? books.find(b => b.id === activeRoom.bookId) : null;
+  const activeRoomKey = activeRoom ? roomKeys[activeRoom.id] || '' : '';
+  const spoilerWarning = detectSpoilerRisk(inputText);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [roomMessages.length, selectedId]);
+
+  // Şifreli mesajları oda anahtarı girildiğinde AES-256-GCM ile çöz
+  useEffect(() => {
+    let active = true;
+    if (!activeRoomKey) return;
+    roomMessages.forEach(async msg => {
+      if (msg.isEncrypted && typeof msg.text === 'string' && msg.text.startsWith('kenar_aes256gcm$v1$')) {
+        try {
+          const plain = await decryptAESGCM(msg.text, activeRoomKey);
+          if (active) {
+            setDecryptedTexts(prev => ({ ...prev, [msg.id]: plain }));
+          }
+        } catch {
+          if (active) {
+            setDecryptedTexts(prev => {
+              const copy = { ...prev };
+              delete copy[msg.id];
+              return copy;
+            });
+          }
+        }
+      }
+    });
+    return () => {
+      active = false;
     };
-  });
+  }, [activeRoomKey, roomMessages.length, selectedId]);
 
-  const allDisplayRooms = [...customRooms, ...defaultRoomsList];
+  const filteredRooms = (rooms || []).filter(
+    r =>
+      (r.name || r.title || '').toLowerCase().includes(searchRoom.toLowerCase()) ||
+      (r.description || '').toLowerCase().includes(searchRoom.toLowerCase())
+  );
+
+  const handleSelectRoom = (roomId) => {
+    setSelectedId(roomId);
+    setMobileChatOpen(true);
+    setShowKeyInput(false);
+  };
+
+  const handleSaveRoomKey = (e) => {
+    e.preventDefault();
+    if (!activeRoom) return;
+    if (!keyDraft.trim()) {
+      setRoomKeys(prev => {
+        const copy = { ...prev };
+        delete copy[activeRoom.id];
+        return copy;
+      });
+      setShowKeyInput(false);
+      showToast('Oda E2E şifreleme anahtarı kapatıldı.', '🔓');
+      return;
+    }
+    if (keyDraft.trim().length < 4) {
+      showToast('Şifreleme anahtarı en az 4 karakter olmalıdır.', '⚠️');
+      return;
+    }
+    setRoomKeys(prev => ({ ...prev, [activeRoom.id]: keyDraft.trim() }));
+    setKeyDraft('');
+    setShowKeyInput(false);
+    showToast('Bu odada AES-256-GCM uçtan uca şifreleme etkinleştirildi!', '🔐');
+  };
+
+  const handleSend = async (e) => {
+    e.preventDefault();
+    if (!inputText.trim() || !activeRoom) return;
+    if (activeRoom.isLocked) {
+      showToast('Bu aylık kulüp odası okuma süresi boyunca kilitlidir.', '🔒');
+      return;
+    }
+
+    if (activeRoomKey) {
+      try {
+        const cipher = await encryptAESGCM(inputText.trim(), activeRoomKey);
+        sendRoomMessage(activeRoom.id, { text: cipher, isSpoiler, isEncrypted: true });
+      } catch {
+        showToast('Mesaj şifrelenirken hata oluştu.', '❌');
+        return;
+      }
+    } else {
+      sendRoomMessage(activeRoom.id, { text: inputText, isSpoiler, isEncrypted: false });
+    }
+
+    setInputText('');
+    setIsSpoiler(false);
+  };
+
+  const handleAskRoomAI = async (mode) => {
+    if (!activeRoom || aiTyping) return;
+    setAiTyping(true);
+    try {
+      const res = await generateRoomAIHelp({
+        mode,
+        room: activeRoom,
+        messages: roomMessages,
+        book: activeBook
+      });
+      setAiFeedNotes(prev => ({
+        ...prev,
+        [activeRoom.id]: [
+          ...(prev[activeRoom.id] || []),
+          { id: `ai-r-${(prev[activeRoom.id] || []).length + 1}`, text: res.text }
+        ]
+      }));
+    } finally {
+      setAiTyping(false);
+    }
+  };
 
   return (
-    <div className="content wide" style={{ maxWidth: '980px', margin: '0 auto', paddingBottom: '60px' }}>
-      
-      {/* Üst Başlık & Oda Özelleştirme Ekleme Barı */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '14px', marginBottom: '20px' }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: '1.45rem', fontWeight: 800, color: 'var(--text-main)' }}>
-            Kitap Odaları
-          </h2>
-          <p style={{ margin: '4px 0 0', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
-            Sakin okuma kulübü odalarında edebi sohbetlere katılın. Oda kapakları o ayın en çok okunan 3 kitabını sergileyen 3D klasör tasarımıdır.
-          </p>
-        </div>
-
-        <button 
-          className="btn btn-primary"
-          style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}
-          onClick={() => openCustomizeRoom({
-            title: 'Yeni Kitap Kulübü',
-            author: '',
-            coverImage: '',
-            icon: '📖',
-            description: 'Bu odada hep birlikte okuyoruz.'
-          })}
+    <div style={{ padding: '0 10px' }}>
+      <div className="ig-dm-shell">
+        <aside
+          style={{
+            borderRight: '1px solid var(--ig-border)',
+            display: mobileChatOpen ? 'none' : 'flex',
+            flexDirection: 'column',
+            background: 'var(--ig-bg)',
+            minHeight: 0
+          }}
+          className="ig-dm-list-pane"
         >
-          <Plus size={16} />
-          Yeni Oda Oluştur & Özelleştir
-        </button>
-      </div>
-
-      {/* Yeşil Otomatik Filtreleme Bilgilendirme Rozeti */}
-      <div className="ai-note" style={{ marginBottom: '20px' }}>
-        <span className="badge badge-green" style={{ padding: '6px 12px', fontSize: '12px' }}>
-          <svg viewBox="0 0 24 24" style={{ width: '13px', height: '13px' }}>
-            <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/>
-            <path d="M9 12l2 2 4-4"/>
-          </svg>
-          Otomatik spoiler koruması ve yapay zeka içerik filtresi tüm odalarda devrededir.
-        </span>
-      </div>
-
-      {/* 2x2 Responsive Oda Kartları Izgarası */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '24px' }}>
-        {allDisplayRooms.map(room => {
-          const folderColor = room.folderColor || '#007AFF';
-          const backColor = room.backColor || '#0055B3';
-
-          return (
-            <div 
-              key={room.id}
-              className="room-card"
-              onClick={() => openRoom(room)}
+          <div style={{ padding: '16px', borderBottom: '1px solid var(--ig-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '16px', color: 'var(--ig-text)' }}>
+                {currentUser?.username || 'okur'}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--ig-text-2)' }}>Kitap Odaları & Sohbetler</div>
+            </div>
+            <button
+              onClick={() =>
+                openCustomizeRoom({
+                  title: 'Yeni Kitap Kulübü',
+                  author: '',
+                  icon: '📖',
+                  description: 'Bu odada hep birlikte okuyoruz.'
+                })
+              }
               style={{
-                cursor: 'pointer',
-                position: 'relative',
-                background: 'var(--bg-surface)',
-                borderRadius: 'var(--radius-lg)',
-                border: '1px solid var(--border-subtle)',
-                padding: '16px',
-                transition: 'transform 0.2s ease, box-shadow 0.2s ease',
-                boxShadow: '0 4px 16px rgba(0,0,0,0.04)'
+                width: '34px',
+                height: '34px',
+                borderRadius: '50%',
+                border: '1px solid var(--ig-border)',
+                background: 'var(--ig-surface-alt)',
+                color: 'var(--ig-text)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
               }}
+              title="Yeni Oda Oluştur"
             >
-              {/* ODA KAPAĞI: KLASÖR İÇİNDE O AY EN ÇOK OKUNAN 3 KİTAP GÖRSELİ */}
-              <div 
-                style={{ 
-                  background: 'var(--bg-surface-elevated)', 
-                  borderRadius: '12px', 
-                  padding: '12px 8px 6px',
-                  display: 'flex',
-                  justifyContent: 'center',
-                  alignItems: 'center',
-                  position: 'relative',
-                  overflow: 'hidden',
-                  marginBottom: '14px',
-                  border: '1px solid var(--border-subtle)'
-                }}
-              >
-                <div 
-                  className="folder-stage" 
-                  style={{ 
-                    transform: 'scale(0.82)', 
-                    transformOrigin: 'bottom center',
-                    '--folder-front-color': folderColor,
-                    '--folder-back-color': backColor
+              <Plus size={18} />
+            </button>
+          </div>
+
+          <div style={{ padding: '10px 14px' }}>
+            <div style={{ position: 'relative' }}>
+              <Search size={14} style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--ig-text-2)' }} />
+              <input
+                type="text"
+                placeholder="Oda veya kulüp ara..."
+                value={searchRoom}
+                onChange={(e) => setSearchRoom(e.target.value)}
+                style={{ width: '100%', padding: '7px 12px 7px 34px', borderRadius: '10px', fontSize: '13px' }}
+              />
+            </div>
+          </div>
+
+          <div style={{ flex: 1, overflowY: 'auto' }}>
+            {filteredRooms.map(room => {
+              const isSelected = room.id === activeRoom?.id;
+              const lastMsg = messages.filter(m => m.roomId === room.id).slice(-1)[0];
+              const roomBook = room.bookId ? books.find(b => b.id === room.bookId) : null;
+              const hasKey = Boolean(roomKeys[room.id]);
+
+              return (
+                <button
+                  key={room.id}
+                  onClick={() => handleSelectRoom(room.id)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    padding: '12px 16px',
+                    background: isSelected ? 'var(--ig-hover)' : 'transparent',
+                    border: 'none',
+                    borderBottom: '1px solid var(--ig-border-soft)',
+                    textAlign: 'left',
+                    cursor: 'pointer',
+                    color: 'var(--ig-text)'
                   }}
                 >
-                  {/* Klasör Arka Yüzü ve Kulakçığı */}
-                  <div className="folder-back" style={{ background: backColor }}>
-                    <div className="folder-tab" style={{ background: backColor }}></div>
-                  </div>
-
-                  {/* Klasörün içinde o ay en çok okunan 3 kitap */}
-                  <div className="folder-tucked-books">
-                    {topReadBooksOfMonth.map((b, bIdx) => (
+                  <div style={{ position: 'relative', flexShrink: 0 }}>
+                    {roomBook ? (
                       <BookCover
-                        key={b.id || bIdx}
-                        src={b.cover}
-                        title={b.title}
-                        alt={b.title}
-                        className="tucked-book-cover"
+                        src={roomBook.cover}
+                        title={roomBook.title}
+                        style={{ width: '46px', height: '46px', borderRadius: '50%' }}
                       />
-                    ))}
+                    ) : (
+                      <div
+                        style={{
+                          width: '46px',
+                          height: '46px',
+                          borderRadius: '50%',
+                          background: 'var(--ig-surface-alt)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: '20px'
+                        }}
+                      >
+                        {room.icon || '📖'}
+                      </div>
+                    )}
+                    <span
+                      style={{
+                        position: 'absolute',
+                        bottom: 0,
+                        right: 0,
+                        width: '12px',
+                        height: '12px',
+                        borderRadius: '50%',
+                        background: room.isLocked ? '#f59e0b' : hasKey ? '#6366f1' : '#10b981',
+                        border: '2px solid var(--ig-bg)'
+                      }}
+                    />
                   </div>
 
-                  {/* Klasör Ön Cebi */}
-                  <div className="folder-front" style={{ background: folderColor }}>
-                    <span className="folder-front-badge" style={{ fontSize: '0.68rem', padding: '2px 8px' }}>
-                      Ayın En Çok Okunan 3 Kitabı
-                    </span>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <span style={{ fontWeight: 700, fontSize: '13.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {room.name || room.title}
+                      </span>
+                      {(room.isLocked || hasKey) && <Lock size={12} color={hasKey ? '#10b981' : '#f59e0b'} />}
+                    </div>
+                    <div style={{ fontSize: '12px', color: 'var(--ig-text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}>
+                      {lastMsg ? (lastMsg.isEncrypted ? '🔐 Şifreli mesaj' : lastMsg.text) : room.description}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        <section
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            minHeight: 0,
+            background: 'var(--ig-elevated)'
+          }}
+          className={mobileChatOpen ? 'ig-dm-chat-active' : 'ig-dm-chat-desktop'}
+        >
+          {activeRoom && (
+            <>
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid var(--ig-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', background: 'var(--ig-bg)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                  <button
+                    onClick={() => setMobileChatOpen(false)}
+                    style={{ background: 'none', border: 'none', color: 'var(--ig-text)', padding: '4px', display: mobileChatOpen ? 'inline-flex' : 'none' }}
+                    title="Odalara Dön"
+                  >
+                    <ArrowLeft size={20} />
+                  </button>
+                  <div style={{ fontSize: '24px' }}>{activeRoom.icon || '📖'}</div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 800, fontSize: '14.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {activeRoom.name || activeRoom.title}
+                    </div>
+                    <div style={{ fontSize: '11.5px', color: 'var(--ig-text-2)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <ShieldCheck size={12} color="#10b981" />
+                      <span>
+                        {(activeRoom.members || []).length} üye •{' '}
+                        {activeRoomKey ? 'AES-256-GCM E2E Şifreli' : 'Spoiler Koruması Aktif'}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Özelleştir Butonu */}
-                <div style={{ position: 'absolute', top: '8px', right: '8px', zIndex: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                   <button
-                    className="icon-btn"
-                    style={{ 
-                      width: '28px', 
-                      height: '28px', 
-                      background: 'rgba(0,0,0,0.4)', 
-                      color: '#fff', 
-                      border: 'none',
+                    onClick={() => setShowKeyInput(s => !s)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '6px 10px',
+                      borderRadius: '999px',
+                      background: activeRoomKey ? 'rgba(16, 185, 129, 0.16)' : 'var(--ig-surface-alt)',
+                      color: activeRoomKey ? '#10b981' : 'var(--ig-text)',
+                      border: '1px solid var(--ig-border)',
+                      fontSize: '11.5px',
+                      fontWeight: 700
+                    }}
+                    title="Oda Uçtan Uca Şifreleme Anahtarı (AES-256-GCM)"
+                  >
+                    {activeRoomKey ? <Lock size={13} /> : <Unlock size={13} />}
+                    <span>{activeRoomKey ? 'E2EE Aktif' : 'Şifrele'}</span>
+                  </button>
+
+                  <button
+                    onClick={() => handleAskRoomAI('question')}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '6px 10px',
+                      borderRadius: '999px',
+                      background: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+                      color: '#fff',
+                      fontSize: '11.5px',
+                      fontWeight: 700,
+                      border: 'none'
+                    }}
+                  >
+                    <Sparkles size={13} />
+                    <span>AI Soru</span>
+                  </button>
+                  <button
+                    onClick={() => handleAskRoomAI('summary')}
+                    style={{
+                      padding: '6px 10px',
+                      borderRadius: '999px',
+                      background: 'var(--ig-surface-alt)',
+                      color: 'var(--ig-text)',
+                      border: '1px solid var(--ig-border)',
+                      fontSize: '11.5px',
+                      fontWeight: 700
+                    }}
+                  >
+                    Özetle
+                  </button>
+                  <button
+                    onClick={() => openCustomizeRoom(activeRoom)}
+                    style={{
+                      width: '32px',
+                      height: '32px',
                       borderRadius: '50%',
+                      background: 'var(--ig-surface-alt)',
+                      color: 'var(--ig-text)',
+                      border: '1px solid var(--ig-border)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center'
                     }}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openCustomizeRoom(room);
-                    }}
                     title="Odayı Özelleştir"
                   >
-                    <Sliders size={13} />
+                    <Sliders size={14} />
                   </button>
                 </div>
               </div>
 
-              {/* Başlık ve Üye Bilgisi */}
-              <div className="rc-title" style={{ fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-main)' }}>
-                {room.title}
-              </div>
-              
-              <div style={{ fontSize: '0.82rem', color: 'var(--text-muted)', marginTop: '3px' }}>
-                {room.description}
+              {/* Oda E2EE Anahtar Çubuğu */}
+              {showKeyInput && (
+                <form
+                  onSubmit={handleSaveRoomKey}
+                  style={{
+                    padding: '10px 16px',
+                    background: 'rgba(16, 185, 129, 0.1)',
+                    borderBottom: '1px solid rgba(16, 185, 129, 0.25)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    flexWrap: 'wrap'
+                  }}
+                >
+                  <Lock size={14} color="#10b981" />
+                  <input
+                    type="password"
+                    placeholder="Oda AES-256-GCM anahtarını girin (boş bırakırsanız kapanır)"
+                    value={keyDraft}
+                    onChange={(e) => setKeyDraft(e.target.value)}
+                    style={{ flex: 1, minWidth: '200px', padding: '6px 10px', fontSize: '12.5px' }}
+                  />
+                  <button type="submit" className="btn btn-primary btn-sm">
+                    Anahtarı Uygula
+                  </button>
+                </form>
+              )}
+
+              <div style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--ig-text-2)', padding: '6px 12px', background: 'var(--ig-surface-alt)', borderRadius: '10px', alignSelf: 'center', maxWidth: '500px' }}>
+                  {activeRoom.description}
+                </div>
+
+                {roomMessages.map(msg => {
+                  const sender = users.find(u => u.id === msg.userId) || { fullName: 'Okur', username: 'okur', avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&h=100&q=80' };
+                  const isMe = msg.userId === currentUser?.id;
+                  const isRevealed = !!revealedMsgSpoilers[msg.id];
+                  const isEncMsg = msg.isEncrypted || (typeof msg.text === 'string' && msg.text.startsWith('kenar_aes256gcm$v1$'));
+                  const resolvedText = isEncMsg ? decryptedTexts[msg.id] : msg.text;
+
+                  return (
+                    <div key={msg.id} style={{ display: 'flex', flexDirection: isMe ? 'row-reverse' : 'row', gap: '10px', alignItems: 'flex-end' }}>
+                      <img
+                        src={sender.avatar}
+                        alt={sender.fullName}
+                        onClick={() => {
+                          setViewingUserId(sender.id);
+                          setActiveTab('profile');
+                        }}
+                        style={{ width: '30px', height: '30px', borderRadius: '50%', objectFit: 'cover', cursor: 'pointer', flexShrink: 0 }}
+                      />
+                      <div style={{ maxWidth: '72%', display: 'flex', flexDirection: 'column', alignItems: isMe ? 'flex-end' : 'flex-start', gap: '3px' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--ig-text-2)' }}>
+                          {sender.fullName} · {msg.timestamp} {isEncMsg ? '🔐' : ''}
+                        </span>
+                        <div
+                          style={{
+                            padding: '10px 14px',
+                            borderRadius: isMe ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
+                            background: isMe ? 'var(--ig-blue)' : 'var(--ig-surface-alt)',
+                            color: isMe ? '#fff' : 'var(--ig-text)',
+                            fontSize: '13.8px',
+                            lineHeight: 1.45
+                          }}
+                        >
+                          {isEncMsg && !resolvedText ? (
+                            <span style={{ fontSize: '12.5px', opacity: 0.9 }}>
+                              🔒 AES-256-GCM Şifreli Mesaj (Çözmek için yukarıdan oda anahtarını girin)
+                            </span>
+                          ) : msg.isSpoiler && !isRevealed ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                              <span style={{ fontSize: '12px', fontWeight: 700, color: isMe ? '#fef08a' : '#ef4444', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                                <AlertTriangle size={13} /> Spoiler Mesajı
+                              </span>
+                              <button
+                                onClick={() => setRevealedMsgSpoilers(p => ({ ...p, [msg.id]: true }))}
+                                style={{ padding: '4px 10px', borderRadius: '999px', border: 'none', background: 'rgba(0,0,0,0.25)', color: '#fff', fontSize: '11.5px', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                              >
+                                <Eye size={12} /> Göster
+                              </button>
+                            </div>
+                          ) : (
+                            <>
+                              <div>{resolvedText}</div>
+                              {msg.spoilerText && (
+                                <div style={{ marginTop: '6px', paddingLeft: '8px', borderLeft: '2px solid currentColor', fontStyle: 'italic', opacity: 0.9 }}>
+                                  {msg.spoilerText}
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {(aiFeedNotes[activeRoom.id] || []).map(note => (
+                  <div
+                    key={note.id}
+                    style={{
+                      alignSelf: 'center',
+                      maxWidth: '88%',
+                      padding: '10px 14px',
+                      borderRadius: '14px',
+                      background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.14), rgba(99, 102, 241, 0.16))',
+                      border: '1px solid rgba(99, 102, 241, 0.35)',
+                      fontSize: '13px',
+                      lineHeight: 1.5
+                    }}
+                  >
+                    {note.text}
+                  </div>
+                ))}
+
+                {aiTyping && (
+                  <div style={{ fontSize: '12px', color: '#6366f1', alignSelf: 'center' }}>
+                    ✨ Kenar AI oda sohbetini inceliyor...
+                  </div>
+                )}
+
+                <div ref={messagesEndRef} />
               </div>
 
-              <div className="rc-sub" style={{ fontSize: '12.5px', color: 'var(--label-2)', marginTop: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <svg className="icon icon-sm shield" viewBox="0 0 24 24" style={{ color: 'var(--green)', width: '14px', height: '14px' }}>
-                  <path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/>
-                </svg>
-                <span>{room.sub || `${room.members} üye`}</span>
-              </div>
-            </div>
-          );
-        })}
+              {spoilerWarning.isRisk && !isSpoiler && (
+                <div style={{ padding: '7px 14px', background: 'rgba(245, 158, 11, 0.14)', borderTop: '1px solid rgba(245, 158, 11, 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', fontSize: '12px' }}>
+                  <span>⚠️ AI Uyarısı: Mesajınız spoiler içerebilir ({spoilerWarning.matchedTerms.join(', ')}).</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsSpoiler(true)}
+                    style={{ padding: '4px 10px', borderRadius: '999px', background: '#f59e0b', color: '#000', border: 'none', fontWeight: 700, fontSize: '11px' }}
+                  >
+                    Spoiler İşaretle
+                  </button>
+                </div>
+              )}
+
+              <form
+                onSubmit={handleSend}
+                style={{
+                  padding: '10px 14px',
+                  borderTop: '1px solid var(--ig-border)',
+                  background: 'var(--ig-bg)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px'
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsSpoiler(s => !s)}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '999px',
+                    border: isSpoiler ? '1px solid #ef4444' : '1px solid var(--ig-border)',
+                    background: isSpoiler ? 'rgba(239, 68, 68, 0.14)' : 'var(--ig-surface-alt)',
+                    color: isSpoiler ? '#ef4444' : 'var(--ig-text-2)',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    flexShrink: 0
+                  }}
+                >
+                  <AlertTriangle size={13} />
+                  <span>Spoiler</span>
+                </button>
+
+                <input
+                  type="text"
+                  disabled={activeRoom.isLocked}
+                  placeholder={
+                    activeRoom.isLocked
+                      ? 'Bu oda ay sonuna kadar kilitlidir...'
+                      : activeRoomKey
+                      ? '🔐 AES-256-GCM şifreli mesaj yaz...'
+                      : 'Mesaj yaz...'
+                  }
+                  value={inputText}
+                  onChange={(e) => setInputText(e.target.value)}
+                  style={{ flex: 1, borderRadius: '999px', padding: '9px 14px', fontSize: '13.5px' }}
+                />
+
+                <button
+                  type="submit"
+                  disabled={!inputText.trim() || activeRoom.isLocked}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: inputText.trim() ? 'var(--ig-blue)' : 'var(--ig-text-3)',
+                    fontWeight: 700,
+                    fontSize: '13.5px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Send size={17} />
+                </button>
+              </form>
+            </>
+          )}
+        </section>
       </div>
     </div>
   );

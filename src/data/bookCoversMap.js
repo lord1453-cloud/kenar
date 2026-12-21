@@ -105,8 +105,8 @@ export const REAL_BOOK_COVERS = {
   "Kayıp Zamanın İzinde: Swann’ların Tarafı": "https://img.kitapyurdu.com/v1/getImage/fn:11241642/wi:400/wh:d9e657d84",
   "İlyada": "https://img.kitapyurdu.com/v1/getImage/fn:7260939/wi:400/wh:b1017b540",
   "Odysseia": "https://img.kitapyurdu.com/v1/getImage/fn:6323797/wi:400/wh:dd25bed85",
-  "The Cholesterol Myth": "/covers/the-cholesterol-myth.jpg",
-  "The Mapmaker's Lament": "/covers/the-mapmakers-lament.jpg",
+  "The Cholesterol Myth": "./covers/the-cholesterol-myth.jpg",
+  "The Mapmaker's Lament": "./covers/the-mapmakers-lament.jpg",
   "Karamazovların Laneti": "https://img.kitapyurdu.com/v1/getImage/fn:190887/wi:400/wh:dce8fcca1"
 };
 

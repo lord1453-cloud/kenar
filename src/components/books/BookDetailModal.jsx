@@ -21,6 +21,7 @@ import { Modal } from '../common/Modal';
 import { AddReviewModal } from './AddReviewModal';
 import { useApp } from '../../context/AppContext';
 import { BookCover } from '../common/BookCover';
+import { analyzeBookWithAI } from '../../services/aiService';
 
 export const BookDetailModal = () => {
   const { 
@@ -48,9 +49,30 @@ export const BookDetailModal = () => {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'reviews'
   const [isReviewOpen, setIsReviewOpen] = useState(false);
   const [revealedSpoilers, setRevealedSpoilers] = useState({});
+  const [aiAnalysis, setAiAnalysis] = useState(null);
+  const [aiLoading, setAiLoading] = useState(false);
 
   const book = selectedBookId ? books.find(b => b.id === selectedBookId) : null;
   const userBook = book ? userBooks.find(ub => ub.bookId === book.id && ub.userId === currentUser.id) : null;
+
+  React.useEffect(() => {
+    let active = true;
+    if (!book) {
+      setAiAnalysis(null);
+      return;
+    }
+    setAiLoading(true);
+    analyzeBookWithAI(book, books, reviews)
+      .then(res => {
+        if (active) setAiAnalysis(res);
+      })
+      .finally(() => {
+        if (active) setAiLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [book?.id]);
 
   if (!book) return null;
 
@@ -215,6 +237,77 @@ export const BookDetailModal = () => {
                     Google'dan Resmi Otomatik Yenile
                   </button>
                 </div>
+              </div>
+
+              {/* Kenar AI Derin Kitap Analizi & Benzer Eserler */}
+              <div
+                style={{
+                  background: 'linear-gradient(145deg, rgba(6, 182, 212, 0.08), rgba(99, 102, 241, 0.1))',
+                  border: '1px solid rgba(99, 102, 241, 0.25)',
+                  borderRadius: '14px',
+                  padding: '16px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '10px'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
+                  <span style={{ fontWeight: 800, fontSize: '13.5px', color: '#6366f1', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <Sparkles size={15} /> Kenar Yapay Zeka Analizi (Spoilersız)
+                  </span>
+                  {aiAnalysis && (
+                    <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)' }}>
+                      ~{aiAnalysis.estimatedHours} saat tahmini okuma
+                    </span>
+                  )}
+                </div>
+
+                {aiLoading ? (
+                  <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>Yapay zeka eseri inceliyor...</div>
+                ) : aiAnalysis && (
+                  <>
+                    <p style={{ margin: 0, fontSize: '13.5px', lineHeight: 1.55 }}>{aiAnalysis.spoilersFreeInsight}</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                      {aiAnalysis.themes.map((t, i) => (
+                        <span key={i} style={{ fontSize: '11.5px', fontWeight: 700, padding: '3px 9px', borderRadius: '999px', background: 'rgba(99, 102, 241, 0.15)', color: '#818cf8' }}>
+                          #{t}
+                        </span>
+                      ))}
+                    </div>
+                    <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
+                      💡 <strong>Okuma İpucu:</strong> {aiAnalysis.readingTip}
+                    </div>
+                    {aiAnalysis.similarBooks?.length > 0 && (
+                      <div style={{ marginTop: '4px' }}>
+                        <div style={{ fontSize: '12px', fontWeight: 700, marginBottom: '6px' }}>Bunu Sevenlere Benzer Kitaplar:</div>
+                        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                          {aiAnalysis.similarBooks.map(sb => (
+                            <button
+                              key={sb.id}
+                              type="button"
+                              onClick={() => setSelectedBookId(sb.id)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                padding: '5px 10px',
+                                borderRadius: '999px',
+                                border: '1px solid var(--border-subtle)',
+                                background: 'var(--bg-surface-elevated)',
+                                color: 'var(--text-main)',
+                                fontSize: '12px',
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <span>{sb.title}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
 
               {/* Kitaplık Durumu ve Okuma Kronometresi */}

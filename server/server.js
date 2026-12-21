@@ -8,6 +8,7 @@ import betaRoutes from './routes/beta.js';
 import libraryRoutes from './routes/library.js';
 import socialRoutes from './routes/social.js';
 import adminRoutes from './routes/admin.js';
+import aiRoutes from './routes/ai.js';
 
 dotenv.config();
 
@@ -83,6 +84,7 @@ app.use('/api/beta', betaRoutes);
 app.use('/api', libraryRoutes);
 app.use('/api', socialRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/ai', aiRoutes);
 
 // Başlatma
 async function start() {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { 
   Palette, 
   Shield, 
+  ShieldCheck,
   Check, 
   Sparkles, 
   Sliders, 
@@ -16,7 +17,8 @@ export const SettingsView = () => {
     setAppTheme, 
     customAccent, 
     updateCustomAccent, 
-    setIsPrivacyOpen 
+    setIsPrivacyOpen,
+    setActiveTab 
   } = useApp();
 
   const [customColorInput, setCustomColorInput] = useState(customAccent || '#3b82f6');
@@ -574,12 +576,20 @@ export const SettingsView = () => {
             </p>
           </div>
 
-          <button
-            className="btn btn-secondary btn-sm"
-            onClick={() => setIsPrivacyOpen(true)}
-          >
-            Gizlilik Ayarlarını Aç
-          </button>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              className="btn btn-primary btn-sm"
+              onClick={() => setActiveTab('security')}
+            >
+              <ShieldCheck size={14} /> Güvenlik & Şifreleme Merkezi
+            </button>
+            <button
+              className="btn btn-secondary btn-sm"
+              onClick={() => setIsPrivacyOpen(true)}
+            >
+              Gizlilik Ayarlarını Aç
+            </button>
+          </div>
         </div>
 
       </div>

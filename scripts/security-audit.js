@@ -146,6 +146,97 @@ async function runSecurityAudit() {
     if (xframe !== 'DENY') throw new Error('X-Frame-Options: DENY başlığı eksik!');
   });
 
+  // 11. Scrypt Tuzlu Parola Doğrulama & Evrensel '123456' Arka Kapısının Kapatılması
+  let inviteCode = null;
+  await secTest('11', 'Parola Politikası: Evrensel 123456 arka kapısı kapalı & scrypt doğrulama aktif', async () => {
+    const betaRes = await fetch(`${BASE_URL}/api/beta/testers`, {
+      headers: { 'Authorization': `Bearer ${founderToken}` }
+    });
+    const betaData = await betaRes.json();
+    inviteCode = betaData.activeInviteCodes?.[0] || 'KENAR-2026';
+
+    const uniqueEmail = `audit_sec11_${Date.now()}@test.kenar`;
+    const regRes = await fetch(`${BASE_URL}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        firstName: 'Denetim',
+        lastName: 'Okuru',
+        age: 25,
+        email: uniqueEmail,
+        password: 'StrongPassword!2026',
+        inviteCode
+      })
+    });
+    const regData = await regRes.json();
+    if (!regRes.ok || !regData.success) {
+      throw new Error(`Kayıt başarısız: ${regData.error || regRes.status}`);
+    }
+
+    const backdoorRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: uniqueEmail, password: '123456' })
+    });
+    if (backdoorRes.status === 200) {
+      throw new Error('KRİTİK AÇIK: Yeni kullanıcı hesabına 123456 arka kapısı ile giriş yapılabildi!');
+    }
+
+    const validRes = await fetch(`${BASE_URL}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: uniqueEmail, password: 'StrongPassword!2026' })
+    });
+    const validData = await validRes.json();
+    if (!validRes.ok || !validData.token) {
+      throw new Error('Scrypt ile hashlenmiş doğru parola kabul edilmedi!');
+    }
+  });
+
+  // 12. Derinlemesine Savunma (CSP, Referrer-Policy, COOP Başlıkları)
+  await secTest('12', 'Savunma Başlıkları: CSP, Referrer-Policy ve COOP aktif olmalı', async () => {
+    const res = await fetch(`${BASE_URL}/health`);
+    const csp = res.headers.get('content-security-policy');
+    const refPolicy = res.headers.get('referrer-policy');
+    const coop = res.headers.get('cross-origin-opener-policy');
+    if (!csp || !csp.includes("frame-ancestors 'none'")) {
+      throw new Error('Content-Security-Policy frame-ancestors none eksik!');
+    }
+    if (refPolicy !== 'strict-origin-when-cross-origin') {
+      throw new Error(`Referrer-Policy hatalı: ${refPolicy}`);
+    }
+    if (coop !== 'same-origin') {
+      throw new Error(`Cross-Origin-Opener-Policy hatalı: ${coop}`);
+    }
+  });
+
+  // 13. Kayıt Anında Veri Maskeleme & XSS Temizliği
+  await secTest('13', 'Kayıt Güvenliği: /register yanıtında passwordHash maskeli ve XSS etiketleri temiz', async () => {
+    const xssEmail = `audit_xss_${Date.now()}@test.kenar`;
+    const regRes = await fetch(`${BASE_URL}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        firstName: '<script>alert(1)</script>Ayse',
+        lastName: 'Okur',
+        age: 22,
+        email: xssEmail,
+        password: 'XssGuard!Password1',
+        inviteCode
+      })
+    });
+    const regData = await regRes.json();
+    if (!regRes.ok || !regData.user) {
+      throw new Error(`XSS test kaydı başarısız: ${regData.error || regRes.status}`);
+    }
+    if (regData.user.passwordHash !== undefined) {
+      throw new Error('AÇIK: /register yanıtında passwordHash ifşa edildi!');
+    }
+    if (String(regData.user.firstName).toLowerCase().includes('<script')) {
+      throw new Error('AÇIK: Kayıt adındaki <script> etiketi temizlenmedi!');
+    }
+  });
+
   console.log('\n═════════════════════════════════════════════════════════════════════');
   console.log(`GÜVENLİK TESTİ SONUCU: ${passed} / ${passed + failed} KONTROL BAŞARILI`);
   if (failed === 0) {

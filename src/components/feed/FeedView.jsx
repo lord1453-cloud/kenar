@@ -1,17 +1,38 @@
-import React from 'react';
+import React, { useState } from 'react';
+import {
+  Sparkles,
+  Plus,
+  BookOpen,
+  Clock,
+  Flame,
+  ArrowRight,
+  Play,
+  Wand2
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { PostCard } from './PostCard';
-import { Sparkles, Users, ArrowRight, BookOpen } from 'lucide-react';
+import { StoryViewerModal } from './StoryViewerModal';
+import { CreateStoryModal } from './CreateStoryModal';
 
 export const FeedView = () => {
-  const { 
-    posts, 
-    users, 
-    currentUser, 
-    setViewingUserId, 
-    setActiveTab, 
-    setIsCreatePostOpen 
+  const {
+    posts,
+    users,
+    currentUser,
+    setViewingUserId,
+    setActiveTab,
+    setIsCreatePostOpen,
+    stories,
+    setActiveStoryId,
+    followUser,
+    startTimer,
+    books,
+    userBooks,
+    timerState
   } = useApp();
+
+  const [feedFilter, setFeedFilter] = useState('all'); // 'all' | 'following' | 'authors' | 'ai'
+  const [isCreateStoryOpen, setIsCreateStoryOpen] = useState(false);
 
   const handleOpenProfile = (userId) => {
     setViewingUserId(userId);
@@ -19,211 +40,407 @@ export const FeedView = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Sıralama: Sabitlenenler en başta, sonra tarihe göre
-  const sortedPosts = [...(posts || [])].sort((a, b) => {
-    if (a.isAnnouncement) return -1;
-    if (b.isAnnouncement) return 1;
-    return 0;
-  });
+  // Filtrelenmiş ve sıralanmış gönderiler
+  const sortedPosts = [...(posts || [])]
+    .filter(post => {
+      if (feedFilter === 'following') {
+        const following = currentUser?.following || [];
+        return following.includes(post.userId) || post.userId === currentUser?.id;
+      }
+      if (feedFilter === 'authors') {
+        const u = users.find(usr => usr.id === post.userId);
+        return u?.role === 'author';
+      }
+      if (feedFilter === 'ai') {
+        return post.userId === 'user-ai-curator' || Boolean(post.aiTakeaway);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (a.isAnnouncement && !b.isAnnouncement) return -1;
+      if (!a.isAnnouncement && b.isAnnouncement) return 1;
+      return 0;
+    });
+
+  // Sağ sütun önerilen okurlar
+  const suggestedReaders = (users || [])
+    .filter(u => u.id !== currentUser?.id && u.role !== 'founder')
+    .slice(0, 4);
+
+  const currentReadingUB = (userBooks || []).find(ub => ub.userId === currentUser?.id && ub.status === 'reading');
+  const currentReadingBook = currentReadingUB
+    ? books.find(b => b.id === currentReadingUB.bookId)
+    : books[0];
+
+  const todayMinutes = Math.round((currentUser?.todayReadingSeconds || 1560) / 60);
+  const goalMinutes = currentUser?.todayGoalMinutes || 30;
+  const goalPct = Math.min(100, Math.round((todayMinutes / goalMinutes) * 100));
 
   return (
-    <div className="content" style={{ maxWidth: '680px', margin: '0 auto', paddingBottom: '70px' }}>
-      
-      {/* 1. AKTİF OKURLAR & YAZARLAR HİKAYE ÇEMBERİ (Profile Stories Bar) */}
-      <div 
-        className="feed-readers-carousel"
-        style={{
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '14px 16px',
-          marginBottom: '20px',
-          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.04)'
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-main)' }}>
-            <Sparkles size={15} color="var(--color-primary, #C88A58)" />
-            <span>Okurlar & Yazarlar</span>
+    <div className="ig-feed-layout">
+      {/* SOL / MERKEZ INSTAGRAM AKIŞ SÜTUNU */}
+      <div>
+        {/* 1. INSTAGRAM HİKAYE ŞERİDİ (Stories Tray) */}
+        <div className="ig-stories-tray">
+          {/* Kullanıcının Kendi Hikaye Ekle Butonu */}
+          <button
+            className="ig-story-item"
+            onClick={() => setIsCreateStoryOpen(true)}
+            title="Okuma Hikayesi Paylaş"
+          >
+            <div className="ig-story-ring">
+              <div className="ig-story-inner">
+                <img
+                  src={
+                    currentUser?.avatar ||
+                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'
+                  }
+                  alt="Hikayen"
+                  className="ig-story-avatar"
+                />
+              </div>
+              <span className="ig-story-add-badge">
+                <Plus size={13} strokeWidth={3} />
+              </span>
+            </div>
+            <span className="ig-story-name" style={{ fontWeight: 600 }}>
+              Hikayen
+            </span>
+          </button>
+
+          {/* Topluluk & AI Hikayeleri */}
+          {stories.map(story => {
+            const stUser = users.find(u => u.id === story.userId);
+            const ringClass = story.viewed
+              ? 'viewed'
+              : story.isAI
+              ? 'ai'
+              : story.ringType === 'author'
+              ? 'author'
+              : '';
+            return (
+              <button
+                key={story.id}
+                className="ig-story-item"
+                onClick={() => setActiveStoryId(story.id)}
+                title={`${stUser?.fullName || story.label} hikayesini izle`}
+              >
+                <div className={`ig-story-ring ${ringClass}`}>
+                  <div className="ig-story-inner">
+                    <img
+                      src={
+                        stUser?.avatar ||
+                        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'
+                      }
+                      alt={story.label}
+                      className="ig-story-avatar"
+                    />
+                  </div>
+                </div>
+                <span className="ig-story-name">{story.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 2. AKIŞ FİLTRE ÇİPLERİ */}
+        <div
+          style={{
+            display: 'flex',
+            gap: '8px',
+            overflowX: 'auto',
+            padding: '4px 12px 12px',
+            scrollbarWidth: 'none'
+          }}
+        >
+          {[
+            { id: 'all', label: 'Sizin İçin' },
+            { id: 'following', label: 'Takip Edilenler' },
+            { id: 'authors', label: '★ Yazarlar' },
+            { id: 'ai', label: '✨ Kenar AI Seçkisi' }
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setFeedFilter(tab.id)}
+              style={{
+                padding: '6px 14px',
+                borderRadius: '999px',
+                border: '1px solid var(--ig-border)',
+                background:
+                  feedFilter === tab.id ? 'var(--ig-text)' : 'var(--ig-elevated)',
+                color: feedFilter === tab.id ? 'var(--ig-bg)' : 'var(--ig-text)',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                whiteSpace: 'nowrap',
+                cursor: 'pointer'
+              }}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* 3. HIZLI GÖNDERİ PAYLAŞIM KUTUSU */}
+        <div
+          onClick={() => setIsCreatePostOpen(true)}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '12px',
+            background: 'var(--ig-elevated)',
+            border: '1px solid var(--ig-border)',
+            borderRadius: '12px',
+            padding: '12px 14px',
+            margin: '0 0 18px',
+            cursor: 'pointer'
+          }}
+        >
+          <img
+            src={
+              currentUser?.avatar ||
+              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'
+            }
+            alt={currentUser?.fullName || 'Kullanıcı'}
+            style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }}
+          />
+          <div
+            style={{
+              flex: 1,
+              padding: '8px 14px',
+              borderRadius: '999px',
+              background: 'var(--ig-surface-alt)',
+              color: 'var(--ig-text-2)',
+              fontSize: '13.5px'
+            }}
+          >
+            Bugün hangi kitaptasın? Alıntı, fotoğraf veya AI notu paylaş...
+          </div>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '7px 14px',
+              borderRadius: '999px',
+              background: 'var(--ig-blue)',
+              color: '#fff',
+              fontSize: '12.5px',
+              fontWeight: 700
+            }}
+          >
+            <Wand2 size={13} />
+            Paylaş
+          </span>
+        </div>
+
+        {/* 4. INSTAGRAM GÖNDERİ AKIŞI */}
+        <div>
+          {sortedPosts.length === 0 ? (
+            <div
+              style={{
+                textAlign: 'center',
+                padding: '48px 20px',
+                background: 'var(--ig-elevated)',
+                borderRadius: '12px',
+                border: '1px solid var(--ig-border)',
+                color: 'var(--ig-text-2)'
+              }}
+            >
+              <BookOpen size={36} style={{ opacity: 0.4, margin: '0 auto 12px' }} />
+              <p style={{ margin: 0, fontWeight: 700 }}>Bu filtrede henüz gönderi bulunmuyor.</p>
+              <p style={{ fontSize: '13px', margin: '4px 0 0' }}>
+                Yukarıdan yeni bir kenar notu paylaşabilir veya diğer okurları takip edebilirsin.
+              </p>
+            </div>
+          ) : (
+            sortedPosts.map(post => <PostCard key={post.id} post={post} />)
+          )}
+        </div>
+      </div>
+
+      {/* SAĞ MASAÜSTÜ ÖNERİ & AI SÜTUNU (Classic Instagram Right Rail) */}
+      <aside className="ig-right-rail">
+        {/* Mevcut Profil Özet Satırı */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 2px' }}>
+          <div
+            style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}
+            onClick={() => handleOpenProfile(currentUser?.id)}
+          >
+            <img
+              src={currentUser?.avatar}
+              alt={currentUser?.fullName}
+              style={{ width: '46px', height: '46px', borderRadius: '50%', objectFit: 'cover' }}
+            />
+            <div>
+              <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--ig-text)' }}>
+                {currentUser?.username}
+              </div>
+              <div style={{ fontSize: '12.5px', color: 'var(--ig-text-2)' }}>
+                {currentUser?.fullName}
+              </div>
+            </div>
           </div>
           <button
-            onClick={() => setActiveTab('profiles')}
+            onClick={() => handleOpenProfile(currentUser?.id)}
             style={{
               background: 'none',
               border: 'none',
-              color: 'var(--color-primary, #C88A58)',
-              fontSize: '0.78rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '4px'
+              color: 'var(--ig-blue)',
+              fontWeight: 700,
+              fontSize: '12px',
+              cursor: 'pointer'
             }}
           >
-            <span>Tümünü Keşfet</span>
-            <ArrowRight size={13} />
+            Profilim
           </button>
         </div>
 
-        {/* Yatay Kayan Okur Avatarları */}
-        <div 
+        {/* Kenar AI Hızlı Asistan Kartı */}
+        <div
+          className="ig-rail-card"
           style={{
-            display: 'flex',
-            gap: '14px',
-            overflowX: 'auto',
-            paddingBottom: '4px',
-            scrollbarWidth: 'none',
-            msOverflowStyle: 'none'
+            background: 'linear-gradient(145deg, rgba(6, 182, 212, 0.1), rgba(99, 102, 241, 0.14))',
+            borderColor: 'rgba(99, 102, 241, 0.28)'
           }}
         >
-          {/* Kullanıcının Kendi Profili */}
-          <div 
-            onClick={() => handleOpenProfile(currentUser?.id)}
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              gap: '6px',
-              cursor: 'pointer',
-              flexShrink: 0,
-              width: '64px'
-            }}
-            title="Kendi Profilinize Git"
-          >
-            <div style={{ position: 'relative' }}>
-              <img
-                src={currentUser?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'}
-                alt={currentUser?.fullName || 'Siz'}
-                style={{
-                  width: '52px',
-                  height: '52px',
-                  borderRadius: '50%',
-                  objectFit: 'cover',
-                  border: '2px solid var(--color-primary, #C88A58)',
-                  padding: '2px'
-                }}
-              />
-              <span 
-                style={{
-                  position: 'absolute',
-                  bottom: '1px',
-                  right: '1px',
-                  width: '12px',
-                  height: '12px',
-                  borderRadius: '50%',
-                  backgroundColor: '#10b981',
-                  border: '2px solid var(--bg-surface)'
-                }} 
-              />
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 800, fontSize: '13.5px' }}>
+              <Sparkles size={15} color="#6366f1" />
+              <span>Kenar AI Asistan</span>
             </div>
-            <span style={{ fontSize: '0.72rem', color: 'var(--text-main)', fontWeight: 600, textAlign: 'center', maxWidth: '64px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              Sen
+            <span style={{ fontSize: '11px', fontWeight: 700, color: '#6366f1' }}>Aktif</span>
+          </div>
+          <p style={{ margin: '0 0 12px', fontSize: '12.5px', color: 'var(--ig-text-2)', lineHeight: 1.45 }}>
+            Ruh haline göre kitap bul, okuma alışkanlıklarını analiz et veya AI ile alıntı tasarla.
+          </p>
+          <button
+            onClick={() => setActiveTab('ai')}
+            style={{
+              width: '100%',
+              padding: '9px 12px',
+              borderRadius: '10px',
+              background: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+              color: '#fff',
+              border: 'none',
+              fontWeight: 700,
+              fontSize: '12.5px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '6px',
+              cursor: 'pointer'
+            }}
+          >
+            <Sparkles size={14} />
+            <span>AI Stüdyosunu Aç</span>
+            <ArrowRight size={14} />
+          </button>
+        </div>
+
+        {/* Günlük Okuma Hedefi & Canlı Kronometre Widget */}
+        <div className="ig-rail-card">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+            <span style={{ fontSize: '13px', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Flame size={15} color="#f59e0b" />
+              Bugünkü Okuma
+            </span>
+            <span style={{ fontSize: '12px', fontWeight: 700, color: '#10b981' }}>
+              {currentUser?.streak || 14} gün seri
             </span>
           </div>
 
-          {/* Diğer Tüm Okurlar ve Yazarlar */}
-          {(users || [])
-            .filter(u => u.id !== currentUser?.id)
-            .map(u => {
-              const isAuthor = u.role === 'author';
-              const isFounder = u.role === 'founder' || u.role === 'admin';
-              const ringColor = isFounder ? '#f59e0b' : isAuthor ? '#8b5cf6' : 'var(--border-subtle)';
+          <div style={{ fontSize: '12px', color: 'var(--ig-text-2)', marginBottom: '8px' }}>
+            {todayMinutes} / {goalMinutes} dk hedef (%{goalPct})
+          </div>
+          <div style={{ height: '6px', borderRadius: '999px', background: 'var(--ig-surface-alt)', overflow: 'hidden', marginBottom: '12px' }}>
+            <div style={{ width: `${goalPct}%`, height: '100%', background: 'linear-gradient(90deg, #f59e0b, #10b981)' }} />
+          </div>
 
+          {currentReadingBook && (
+            <button
+              onClick={() => startTimer(currentReadingBook.id)}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: '10px',
+                background: 'var(--ig-surface-alt)',
+                border: '1px solid var(--ig-border)',
+                color: 'var(--ig-text)',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px'
+              }}
+            >
+              {timerState?.isRunning ? <Clock size={14} color="#10b981" /> : <Play size={14} fill="currentColor" />}
+              <span>{currentReadingBook.title} — Sayaç Başlat</span>
+            </button>
+          )}
+        </div>
+
+        {/* Senin İçin Önerilen Okurlar (Classic IG Suggestions) */}
+        <div className="ig-rail-card">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+            <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ig-text-2)' }}>
+              Senin için önerilenler
+            </span>
+            <button
+              onClick={() => setActiveTab('profiles')}
+              style={{ background: 'none', border: 'none', fontSize: '12px', fontWeight: 700, color: 'var(--ig-text)', cursor: 'pointer' }}
+            >
+              Tümünü Gör
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {suggestedReaders.map(u => {
+              const isFollowing = (currentUser?.following || []).includes(u.id);
               return (
-                <div
-                  key={u.id}
-                  onClick={() => handleOpenProfile(u.id)}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: '6px',
-                    cursor: 'pointer',
-                    flexShrink: 0,
-                    width: '64px'
-                  }}
-                  title={`${u.fullName} (${u.role || 'Okur'})`}
-                >
-                  <div style={{ position: 'relative' }}>
+                <div key={u.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                  <div
+                    style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', minWidth: 0 }}
+                    onClick={() => handleOpenProfile(u.id)}
+                  >
                     <img
-                      src={u.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=150&h=150&q=80'}
+                      src={u.avatar}
                       alt={u.fullName}
-                      style={{
-                        width: '52px',
-                        height: '52px',
-                        borderRadius: '50%',
-                        objectFit: 'cover',
-                        border: `2px solid ${ringColor}`,
-                        padding: '2px',
-                        transition: 'transform 0.15s ease'
-                      }}
-                      onMouseEnter={(e) => { e.currentTarget.style.transform = 'scale(1.08)'; }}
-                      onMouseLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
-                      onError={(e) => { e.currentTarget.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'; }}
+                      style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
                     />
-                    {isFounder && (
-                      <span style={{ position: 'absolute', bottom: '-2px', right: '-2px', fontSize: '10px' }}>👑</span>
-                    )}
-                    {isAuthor && (
-                      <span style={{ position: 'absolute', bottom: '-2px', right: '-2px', fontSize: '10px' }}>✍️</span>
-                    )}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '13px', fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {u.username}
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: 'var(--ig-text-2)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        {u.role === 'author' ? '★ Onaylı Yazar' : u.role === 'ai' ? '✨ Yapay Zeka' : u.favoriteGenre || 'Aktif Okur'}
+                      </div>
+                    </div>
                   </div>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textAlign: 'center', maxWidth: '64px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                    {u.firstName || u.fullName.split(' ')[0]}
-                  </span>
+                  <button
+                    onClick={() => followUser(u.id)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: isFollowing ? 'var(--ig-text-2)' : 'var(--ig-blue)',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      flexShrink: 0
+                    }}
+                  >
+                    {isFollowing ? 'Takipte' : 'Takip Et'}
+                  </button>
                 </div>
               );
             })}
-        </div>
-      </div>
-
-      {/* 2. DÜŞÜNCENİ PAYLAŞ HIZLI KUTUSU */}
-      <div 
-        onClick={() => setIsCreatePostOpen(true)}
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '12px',
-          background: 'var(--bg-surface)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: 'var(--radius-lg)',
-          padding: '12px 16px',
-          marginBottom: '20px',
-          cursor: 'pointer',
-          boxShadow: '0 2px 8px rgba(0, 0, 0, 0.03)'
-        }}
-      >
-        <img 
-          src={currentUser?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'} 
-          alt={currentUser?.fullName || 'Kullanıcı'} 
-          style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }}
-        />
-        <div style={{ flex: 1, padding: '9px 14px', borderRadius: 'var(--radius-full)', background: 'var(--bg-surface-elevated)', color: 'var(--text-dim)', fontSize: '0.86rem' }}>
-          Şu an hangi kitabı okuyorsun? Kenar notunu paylaş...
-        </div>
-        <button 
-          className="btn btn-primary"
-          style={{ padding: '8px 16px', fontSize: '0.82rem', fontWeight: 600, borderRadius: 'var(--radius-full)' }}
-        >
-          Paylaş
-        </button>
-      </div>
-
-      {/* 3. DİNAMİK VE ETKİLEŞİMLİ GÖNDERİ LİSTESİ */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        {sortedPosts.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-muted)' }}>
-            <BookOpen size={36} style={{ opacity: 0.4, margin: '0 auto 12px' }} />
-            <p style={{ margin: 0, fontWeight: 600 }}>Henüz bir gönderi bulunmuyor.</p>
-            <p style={{ fontSize: '0.84rem', margin: '4px 0 0' }}>İlk kenar notunu yukarıdan paylaşabilirsiniz.</p>
           </div>
-        ) : (
-          sortedPosts.map(post => (
-            <PostCard key={post.id} post={post} />
-          ))
-        )}
-      </div>
+        </div>
+      </aside>
 
+      {/* Hikaye Görüntüleyici & Hikaye Oluşturucu Modallar */}
+      <StoryViewerModal />
+      <CreateStoryModal isOpen={isCreateStoryOpen} onClose={() => setIsCreateStoryOpen(false)} />
     </div>
   );
 };

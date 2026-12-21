@@ -20,6 +20,7 @@ import { readFileSync, writeFileSync, existsSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { createInterface } from 'readline';
+import crypto from 'crypto';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -36,8 +37,9 @@ function ask(question) {
 }
 
 function simpleHash(password) {
-  // Basit hash simülasyonu (üretimde bcrypt/argon2 kullanılmalıdır)
-  return `hash_${Buffer.from(password).toString('base64').slice(0, 16)}`;
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
 }
 
 async function main() {
