@@ -20,6 +20,7 @@
     "build:mobile:android:apk": "npm --prefix mobile run build:android:apk",
     "build:mobile:ios": "npm --prefix mobile run build:ios",
     "test:api": "node scripts/test-api.js",
+    "test:ai": "node scripts/test-ai.js",
     "security:audit": "node scripts/security-audit.js"
   },
   "dependencies": {

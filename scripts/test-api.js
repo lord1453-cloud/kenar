@@ -5,7 +5,9 @@
  *   node scripts/test-api.js
  */
 
-const BASE_URL = 'http://localhost:5000';
+const BASE_URL = process.env.API_BASE_URL || 'http://localhost:5000';
+const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL || 'kurucu@kitapkulubu.com';
+const FOUNDER_PASSWORD = process.env.FOUNDER_PASSWORD || 'FounderAudit!2026';
 
 async function runTests() {
   console.log('╔═════════════════════════════════════════════════════════════╗');
@@ -54,7 +56,7 @@ async function runTests() {
     const res = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-client-platform': 'ios' },
-      body: JSON.stringify({ email: 'kurucu@kitapkulubu.com', password: 'hash_sha256_kurucu2026' })
+      body: JSON.stringify({ email: FOUNDER_EMAIL, password: FOUNDER_PASSWORD })
     });
     const data = await res.json();
     if (!data.success) throw new Error(data.error);

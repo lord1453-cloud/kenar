@@ -5,7 +5,9 @@
  *   node scripts/security-audit.js
  */
 
-const BASE_URL = 'http://localhost:5000';
+const BASE_URL = process.env.API_BASE_URL || 'http://localhost:5000';
+const FOUNDER_EMAIL = process.env.FOUNDER_EMAIL || 'kurucu@kitapkulubu.com';
+const FOUNDER_PASSWORD = process.env.FOUNDER_PASSWORD || 'FounderAudit!2026';
 
 async function runSecurityAudit() {
   console.log('╔═════════════════════════════════════════════════════════════════════╗');
@@ -103,13 +105,27 @@ async function runSecurityAudit() {
     const res = await fetch(`${BASE_URL}/api/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: 'kurucu@kitapkulubu.com', password: 'hash_sha256_kurucu2026' })
+      body: JSON.stringify({ email: FOUNDER_EMAIL, password: FOUNDER_PASSWORD })
     });
     const data = await res.json();
     if (!data.success || !data.token) {
       throw new Error('Geçerli token üretilemedi: ' + (data.error || 'Token yok'));
     }
     founderToken = data.token;
+  });
+
+  // 7b. Kurucu hesabında eski 123456 ve hash_sha256_kurucu2026 arka kapılarının kapalı olduğu testi
+  await secTest('14', 'Kurucu Hesap Koruması: 123456 ve eski demo hash ile Kurucu girişi engelli', async () => {
+    for (const badPass of ['123456', 'hash_sha256_kurucu2026']) {
+      const badRes = await fetch(`${BASE_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: FOUNDER_EMAIL, password: badPass })
+      });
+      if (badRes.status === 200) {
+        throw new Error(`KRİTİK AÇIK: Kurucu hesabına "${badPass}" ile giriş yapılabildi!`);
+      }
+    }
   });
 
   // 8. Doğrulanmış Token ile Yetkili Erişim

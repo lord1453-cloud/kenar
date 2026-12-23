@@ -1,6 +1,7 @@
 import express from 'express';
 import crypto from 'crypto';
 import { db } from '../db/database.js';
+import { hashPasswordScrypt, verifyPasswordScrypt } from '../utils/password.js';
 import {
   generateSessionToken,
   requireAuth,
@@ -44,36 +45,7 @@ function clearLoginFailures(email) {
   failedLoginTracker.delete(email);
 }
 
-/**
- * Node crypto.scryptSync ile Tuzlu Kriptografik Parola Özeti (N=16384, 64 byte)
- * Format: scrypt$<saltHex>$<derivedHex>
- */
-export function hashPasswordScrypt(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
-  return `scrypt$${salt}$${derived}`;
-}
-
-/**
- * Zamanlama saldırılarına karşı güvenli (timingSafeEqual) parola doğrulama
- */
-export function verifyPasswordScrypt(password, storedHash) {
-  if (!password || !storedHash || typeof storedHash !== 'string') return false;
-  if (!storedHash.startsWith('scrypt$')) return false;
-  const parts = storedHash.split('$');
-  if (parts.length !== 3) return false;
-  const [, salt, originalHex] = parts;
-  if (!salt || !originalHex) return false;
-
-  try {
-    const derivedBuf = crypto.scryptSync(String(password), salt, 64);
-    const origBuf = Buffer.from(originalHex, 'hex');
-    if (derivedBuf.length !== origBuf.length) return false;
-    return crypto.timingSafeEqual(derivedBuf, origBuf);
-  } catch {
-    return false;
-  }
-}
+// Parola özeti yardımcıları ../utils/password.js modülünden alınır.
 
 function sanitizeUser(user) {
   if (!user) return null;
@@ -105,25 +77,8 @@ router.post('/login', authLimiter, (req, res) => {
     return res.status(401).json({ error: 'E-posta adresi veya şifre hatalı.' });
   }
 
-  let isMatch = false;
-  if (user.passwordHash && user.passwordHash.startsWith('scrypt$')) {
-    isMatch = verifyPasswordScrypt(password, user.passwordHash);
-  } else if (user.passwordHash) {
-    // Eski tohum (legacy seed) hesapların yalnızca kendi kayıtlı hash/parola eşleşmesiyle otomatik yükseltilmesi
-    const legacyB64 = `hash_${Buffer.from(String(password)).toString('base64').slice(0, 16)}`;
-    const passBuf = Buffer.from(String(password));
-    const storedBuf = Buffer.from(String(user.passwordHash));
-    const b64Buf = Buffer.from(legacyB64);
-
-    if (
-      (storedBuf.length === b64Buf.length && crypto.timingSafeEqual(storedBuf, b64Buf)) ||
-      (storedBuf.length === passBuf.length && crypto.timingSafeEqual(storedBuf, passBuf))
-    ) {
-      isMatch = true;
-      const upgraded = hashPasswordScrypt(password);
-      db.update('users', u => u.id === user.id, u => ({ ...u, passwordHash: upgraded }));
-    }
-  }
+  // Yalnızca gerçek Scrypt tuzlu parola özeti doğrulanır (eski düz metin/demo geçişi tamamen kapalı)
+  const isMatch = Boolean(user.passwordHash && user.passwordHash.startsWith('scrypt$') && verifyPasswordScrypt(password, user.passwordHash));
 
   if (!isMatch) {
     recordLoginFailure(cleanEmail);

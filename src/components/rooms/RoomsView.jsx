@@ -152,7 +152,9 @@ export const RoomsView = () => {
         mode,
         room: activeRoom,
         messages: roomMessages,
-        book: activeBook
+        book: activeBook,
+        users,
+        previousAiCount: (aiFeedNotes[activeRoom.id] || []).length
       });
       setAiFeedNotes(prev => ({
         ...prev,

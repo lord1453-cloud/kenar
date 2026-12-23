@@ -1,180 +1,172 @@
 #!/usr/bin/env node
 /**
- * Kitap Kulübü — Kurucu (Founder) Hesabı Oluşturma Seed Komutu
- * 
+ * Kenar — Kurucu (Founder) Hesabı Güvenli Yapılandırma Komutu
+ *
  * Kullanım:
  *   npm run create-founder
- *   veya
- *   node scripts/create-founder.js
- * 
- * Bu komut yalnızca ilk kurulum sırasında kullanılmalıdır.
- * Sistemde zaten bir Founder hesabı varsa yeni Founder oluşturulamaz.
- * 
- * Güvenlik Kuralları:
- * - Normal kayıt ekranında "founder" rolü seçilemez.
- * - Hiçbir Admin, Founder oluşturamaz, silemez veya rolünü değiştiremez.
- * - Yalnızca bu seed komutu veya doğrudan veritabanı müdahalesi ile oluşturulabilir.
+ *
+ * Açık kaynak repoya düz metin şifre veya sabit demo şifresi koymadan:
+ * 1. Ön yüz (Vite) için `.env.local` dosyasına PBKDF2-HMAC-SHA256 (100.000 tur) özeti yazar.
+ * 2. Backend (`server/db/store.json`) için Scrypt tuzlu özeti yazar.
+ * Her iki dosya da `.gitignore` ile GitHub'dan hariç tutulur.
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'fs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { createInterface } from 'readline';
 import crypto from 'crypto';
+import { hashPasswordScrypt } from '../server/utils/password.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
+const ROOT_DIR = resolve(__dirname, '..');
+const ENV_LOCAL_PATH = resolve(ROOT_DIR, '.env.local');
+const STORE_PATH = resolve(ROOT_DIR, 'server', 'db', 'store.json');
 
-const DATA_FILE = resolve(__dirname, '..', 'src', 'data', 'initialData.js');
-
-const rl = createInterface({
-  input: process.stdin,
-  output: process.stdout,
-});
-
-function ask(question) {
-  return new Promise((resolve) => rl.question(question, resolve));
+function hashPBKDF2Sync(password) {
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(password), salt, 100000, 32, 'sha256');
+  return `pbkdf2_sha256$100000$${salt.toString('hex')}$${derived.toString('hex')}`;
 }
 
-function simpleHash(password) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
-  return `scrypt$${salt}$${derived}`;
+function isStrongEnough(password) {
+  if (!password || password.length < 6) return false;
+  return /[A-Za-z]/.test(password) && (/[0-9]/.test(password) || /[^A-Za-z0-9]/.test(password));
+}
+
+function ask(rl, question) {
+  return new Promise(res => rl.question(question, res));
+}
+
+function upsertEnvLocal(updates) {
+  let existing = existsSync(ENV_LOCAL_PATH) ? readFileSync(ENV_LOCAL_PATH, 'utf8') : '';
+  const lines = existing.split(/\r?\n/).filter(Boolean);
+  const map = new Map();
+  for (const line of lines) {
+    const idx = line.indexOf('=');
+    if (idx > 0) {
+      map.set(line.slice(0, idx).trim(), line.slice(idx + 1));
+    }
+  }
+  for (const [k, v] of Object.entries(updates)) {
+    map.set(k, v);
+  }
+  const output = Array.from(map.entries())
+    .map(([k, v]) => `${k}=${v}`)
+    .join('\n') + '\n';
+  writeFileSync(ENV_LOCAL_PATH, output, 'utf8');
+}
+
+function upsertServerStoreFounder({ email, firstName, lastName, fullName, scryptHash }) {
+  mkdirSync(dirname(STORE_PATH), { recursive: true });
+  let store = { users: [] };
+  if (existsSync(STORE_PATH)) {
+    try {
+      store = JSON.parse(readFileSync(STORE_PATH, 'utf8'));
+    } catch {
+      store = { users: [] };
+    }
+  }
+  if (!Array.isArray(store.users)) store.users = [];
+
+  const idx = store.users.findIndex(u => u.role === 'founder');
+  if (idx !== -1) {
+    store.users[idx] = {
+      ...store.users[idx],
+      email,
+      firstName,
+      lastName,
+      fullName,
+      passwordHash: scryptHash,
+      status: 'active'
+    };
+  } else {
+    store.users.unshift({
+      id: 'user-1',
+      username: firstName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'kurucu',
+      firstName,
+      lastName,
+      fullName,
+      age: 28,
+      email,
+      passwordHash: scryptHash,
+      role: 'founder',
+      isStarUser: true,
+      roomCredit: 99,
+      status: 'active',
+      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&h=300&q=80',
+      bio: 'Kenar Kurucusu.',
+      joinedDate: new Date().toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }),
+      readingGoal: 50,
+      streak: 1,
+      totalReadingSeconds: 0,
+      todayReadingSeconds: 0,
+      todayGoalMinutes: 30,
+      favoriteBookId: null,
+      favoriteGenre: 'Roman',
+      profileTheme: 'dark',
+      privacySettings: { isPublic: true, showReadingTime: true, showBooks: true, showActivityStatus: true },
+      weeklyStreak: [],
+      friends: [],
+      followers: [],
+      following: []
+    });
+  }
+  writeFileSync(STORE_PATH, JSON.stringify(store, null, 2), 'utf8');
 }
 
 async function main() {
-  console.log('');
-  console.log('╔══════════════════════════════════════════════╗');
-  console.log('║   KİTAP KULÜBÜ — KURUCU HESABI OLUŞTURMA    ║');
-  console.log('║   Bu işlem yalnızca ilk kurulumda yapılır.   ║');
-  console.log('╚══════════════════════════════════════════════╝');
-  console.log('');
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    console.log('\n╔══════════════════════════════════════════════════════╗');
+    console.log('║   KENAR — KURUCU (FOUNDER) GÜVENLİ KURULUM ARACI    ║');
+    console.log('╚══════════════════════════════════════════════════════╝\n');
 
-  // Mevcut veritabanını kontrol et
-  if (!existsSync(DATA_FILE)) {
-    console.error('HATA: initialData.js dosyası bulunamadı.');
-    console.error('Beklenen konum:', DATA_FILE);
-    process.exit(1);
-  }
+    const firstName = (process.env.FOUNDER_FIRST_NAME || (await ask(rl, 'Kurucu Adı: '))).trim();
+    const lastName = (process.env.FOUNDER_LAST_NAME || (await ask(rl, 'Kurucu Soyadı: '))).trim();
+    const email = (process.env.FOUNDER_EMAIL || (await ask(rl, 'Kurucu E-posta: '))).trim().toLowerCase();
+    const password = (process.env.FOUNDER_PASSWORD || (await ask(rl, 'Güçlü Kurucu Şifresi (en az 6 karakter, harf + rakam/sembol): '))).trim();
 
-  const content = readFileSync(DATA_FILE, 'utf8');
+    if (!firstName || !lastName || !email.includes('@')) {
+      console.error('HATA: Geçerli ad, soyad ve e-posta zorunludur.');
+      process.exit(1);
+    }
+    if (!isStrongEnough(password)) {
+      console.error('HATA: Şifre en az 6 karakter olmalı ve harf + rakam/sembol içermelidir.');
+      process.exit(1);
+    }
 
-  // Zaten bir founder var mı kontrol et
-  if (content.includes("role: 'founder'")) {
-    console.log('⚠️  Sistemde zaten bir Kurucu (Founder) hesabı bulunmaktadır.');
-    console.log('   Güvenlik gereği birden fazla Founder oluşturulamaz.');
-    console.log('   Mevcut Founder hesabını değiştirmek için doğrudan veritabanını düzenleyin.');
+    const fullName = `${firstName} ${lastName}`;
+    const pbkdf2Hash = hashPBKDF2Sync(password);
+    const scryptHash = hashPasswordScrypt(password);
+
+    upsertEnvLocal({
+      VITE_FOUNDER_EMAIL: email,
+      VITE_FOUNDER_NAME: fullName,
+      VITE_FOUNDER_PASSWORD_HASH: pbkdf2Hash
+    });
+
+    upsertServerStoreFounder({
+      email,
+      firstName,
+      lastName,
+      fullName,
+      scryptHash
+    });
+
+    console.log('\n✓ Kurucu hesabı güvenle yapılandırıldı!');
+    console.log(`  • Ad Soyad : ${fullName}`);
+    console.log(`  • E-posta  : ${email}`);
+    console.log('  • Ön yüz   : .env.local (PBKDF2-HMAC-SHA256 100.000 tur — gitignore korumalı)');
+    console.log('  • Backend  : server/db/store.json (Scrypt tuzlu özet — gitignore korumalı)');
+    console.log('  • Düz metin şifre hiçbir dosyaya kaydedilmedi.\n');
+  } finally {
     rl.close();
-    process.exit(0);
   }
-
-  console.log('Kurucu hesabı için bilgileri girin:\n');
-
-  const firstName = await ask('Ad: ');
-  const lastName = await ask('Soyad: ');
-  const email = await ask('E-posta: ');
-  const password = await ask('Şifre: ');
-  const age = await ask('Yaş: ');
-
-  if (parseInt(age) < 18) {
-    console.error('HATA: Kurucu hesabı 18 yaşından küçük olamaz.');
-    rl.close();
-    process.exit(1);
-  }
-
-  if (!firstName || !lastName || !email || !password) {
-    console.error('HATA: Tüm alanlar zorunludur.');
-    rl.close();
-    process.exit(1);
-  }
-
-  const passwordHash = simpleHash(password);
-  const username = `${firstName.toLowerCase().replace(/\s+/g, '')}${Math.floor(100 + Math.random() * 900)}`;
-
-  console.log('');
-  console.log('Oluşturulacak Kurucu hesabı:');
-  console.log(`  Ad Soyad   : ${firstName} ${lastName}`);
-  console.log(`  Kullanıcı  : @${username}`);
-  console.log(`  E-posta    : ${email}`);
-  console.log(`  Yaş        : ${age}`);
-  console.log(`  Rol        : founder (en üst yetki)`);
-  console.log(`  Parola Hash: ${passwordHash}`);
-  console.log('');
-
-  const confirm = await ask('Onaylıyor musunuz? (evet/hayır): ');
-
-  if (confirm.toLowerCase() !== 'evet' && confirm.toLowerCase() !== 'e') {
-    console.log('İşlem iptal edildi.');
-    rl.close();
-    process.exit(0);
-  }
-
-  // initialData.js içindeki ilk kullanıcının rolünü founder yap
-  // veya yeni bir founder kaydı ekle
-  const founderEntry = `
-  // --- KURUCU (FOUNDER) HESABI ---
-  // Bu hesap seed komutu ile oluşturulmuştur.
-  // Rolü hiçbir admin tarafından değiştirilemez.
-  {
-    id: 'user-founder-${Date.now()}',
-    username: '${username}',
-    firstName: '${firstName}',
-    lastName: '${lastName}',
-    fullName: '${firstName} ${lastName}',
-    age: ${parseInt(age)},
-    email: '${email.toLowerCase()}',
-    passwordHash: '${passwordHash}',
-    role: 'founder',
-    isStarUser: true,
-    roomCredit: 99,
-    status: 'active',
-    avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=200&h=200&q=80',
-    bio: 'Kitap Kulübü Kurucusu.',
-    joinedDate: '${new Date().toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' })}',
-    readingGoal: 50,
-    streak: 1,
-    totalReadingSeconds: 0,
-    todayReadingSeconds: 0,
-    todayGoalMinutes: 30,
-    favoriteBookId: null,
-    favoriteGenre: 'Edebiyat',
-    profileTheme: 'dark',
-    privacySettings: {
-      isPublic: true,
-      showReadingTime: true,
-      showBooks: true,
-      showActivityStatus: true
-    },
-    weeklyStreak: [],
-    friends: [],
-    followers: [],
-    following: []
-  },`;
-
-  // İlk INITIAL_USERS dizisinin başına ekle
-  const updatedContent = content.replace(
-    'export const INITIAL_USERS = [',
-    `export const INITIAL_USERS = [${founderEntry}`
-  );
-
-  writeFileSync(DATA_FILE, updatedContent, 'utf8');
-
-  console.log('');
-  console.log('════════════════════════════════════════════');
-  console.log('✓ Kurucu (Founder) hesabı başarıyla oluşturuldu!');
-  console.log('');
-  console.log('Güvenlik Hatırlatmaları:');
-  console.log('  • Bu hesap sistemdeki en üst yetki seviyesine sahiptir.');
-  console.log('  • Hiçbir Admin bu hesabı değiştiremez veya silemez.');
-  console.log('  • Rolü yalnızca veritabanı düzeyinde değiştirilebilir.');
-  console.log('  • Bu seed komutunu tekrar çalıştırmak yeni bir founder oluşturmayacaktır.');
-  console.log('════════════════════════════════════════════');
-
-  rl.close();
 }
 
-main().catch((err) => {
-  console.error('Beklenmeyen hata:', err.message);
-  rl.close();
+main().catch(err => {
+  console.error('Kurulum hatası:', err.message);
   process.exit(1);
 });

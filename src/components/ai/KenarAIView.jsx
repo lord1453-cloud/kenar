@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   Sparkles,
   Send,
@@ -10,7 +10,9 @@ import {
   CheckCircle2,
   XCircle,
   BarChart3,
-  RefreshCw
+  RefreshCw,
+  ArrowRight,
+  RotateCcw
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { BookCover } from '../common/BookCover';
@@ -24,13 +26,46 @@ import {
   hydrateEncryptedAIConfig
 } from '../../services/aiService';
 
+const MODE_LABELS = {
+  'kenar-site-ai': 'Kenar Site Zekası',
+  'kenar-semantic-ai': 'Kenar Site Zekası',
+  gemini: 'Google Gemini',
+  openai: 'OpenAI',
+  'server-gemini': 'Sunucu Gemini',
+  'server-openai': 'Sunucu OpenAI',
+  'server-ai': 'Sunucu AI'
+};
+
 export const KenarAIView = () => {
   const {
     books,
     userBooks,
     currentUser,
     readingSessions,
+    rooms,
+    messages: roomMessages,
+    posts,
+    stories,
+    reviews,
+    users,
+    userFolders,
+    readingCalendarLogs,
+    savedPostIds,
+    notifications,
+    friendRequests,
+    theme,
+    activeAmbient,
+    timerState,
+    betaStatus,
+    activeTab,
+    setActiveTab,
     setSelectedBookId,
+    setIsTimerModalOpen,
+    setIsCreatePostOpen,
+    setIsFoldersModalOpen,
+    setIsPrivacyOpen,
+    setIsBetaFeedbackOpen,
+    toggleAmbientSound,
     addToWishlist,
     isInWishlist,
     showToast
@@ -38,23 +73,37 @@ export const KenarAIView = () => {
 
   const [subTab, setSubTab] = useState('chat'); // 'chat' | 'mood' | 'quiz' | 'settings'
 
+  const createWelcomeMessage = useCallback(
+    () => ({
+      id: 'ai-welcome',
+      role: 'assistant',
+      mode: 'kenar-site-ai',
+      text: `Merhaba ${currentUser?.firstName || 'Okur'}! ✨ Ben **Kenar AI**.\n\nSadece kitap önermekle kalmıyor; **Kenar sitesindeki her özellik ve kural** hakkında (oda açma, yıldızlı okur şartı, neden DM olmadığı, kronometre, 3D klasörler, güvenlik kasası, temalar), **kendi hesabının canlı verileri** hakkında ve **110+ kitaplık katalog** hakkında doğrudan doğru yanıtlar veriyorum. Ne sormak istersin?`,
+      recommendedBooks: [],
+      actions: [],
+      followUps: [
+        'Bu sitede neler yapabilirim?',
+        'Nasıl kitap odası açarım?',
+        'Şu anki okuma durumum ve istatistiklerim ne?',
+        'Yağmurlu bir akşam için hüzünlü bir roman öner'
+      ]
+    }),
+    [currentUser?.firstName]
+  );
+
   // 1. Sohbet State
   const [chatInput, setChatInput] = useState('');
   const [chatLoading, setChatLoading] = useState(false);
-  const [messages, setMessages] = useState([
-    {
-      id: 'ai-welcome',
-      role: 'assistant',
-      text: `Merhaba ${currentUser?.firstName || 'Okur'}! ✨ Ben **Kenar AI**. 100+ kitaplık kütüphanemizi senin okuma zevkinle eşleştirmek, ruh haline özel öneriler sunmak veya okuma alışkanlığını analiz etmek için buradayım. Bana ne sormak istersin?`,
-      recommendedBooks: [],
-      followUps: [
-        'Yağmurlu bir akşam için hüzünlü ama umut dolu roman öner',
-        'Okuma alışkanlığımı analiz et',
-        '150 sayfanın altında vurucu bir klasik öner',
-        '7 günlük okuma planı oluştur'
-      ]
+  const [messages, setMessages] = useState(() => [createWelcomeMessage()]);
+  const [pendingPrefill, setPendingPrefill] = useState(() => {
+    try {
+      const val = sessionStorage.getItem('kenar_ai_prefill') || '';
+      if (val.trim()) sessionStorage.removeItem('kenar_ai_prefill');
+      return val.trim();
+    } catch {
+      return '';
     }
-  ]);
+  });
   const chatEndRef = useRef(null);
 
   useEffect(() => {
@@ -82,11 +131,13 @@ export const KenarAIView = () => {
 
   useEffect(() => {
     let active = true;
-    hydrateEncryptedAIConfig().then((decryptedKey) => {
-      if (active && decryptedKey) {
-        setAiKey(decryptedKey);
-      }
-    }).catch(() => {});
+    hydrateEncryptedAIConfig()
+      .then((decryptedKey) => {
+        if (active && decryptedKey) {
+          setAiKey(decryptedKey);
+        }
+      })
+      .catch(() => {});
     return () => {
       active = false;
     };
@@ -94,15 +145,34 @@ export const KenarAIView = () => {
 
   const habitReport = analyzeReadingHabits(currentUser, userBooks, books, readingSessions);
 
-  // Okuma Başlığı Güncelleme
+  // Zengin metin ayrıştırıcı (**kalın**, *italik*, `kod`)
   const renderRichText = (txt = '') => {
     return txt.split('\n').map((line, lIdx) => {
-      const segments = line.split(/(\*\*[^*]+\*\*)/g);
+      const segments = line.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g);
       return (
         <div key={lIdx} style={{ minHeight: line ? undefined : '8px' }}>
           {segments.map((seg, sIdx) => {
             if (seg.startsWith('**') && seg.endsWith('**')) {
               return <strong key={sIdx}>{seg.slice(2, -2)}</strong>;
+            }
+            if (seg.startsWith('`') && seg.endsWith('`')) {
+              return (
+                <code
+                  key={sIdx}
+                  style={{
+                    padding: '1px 5px',
+                    borderRadius: '5px',
+                    background: 'rgba(99, 102, 241, 0.14)',
+                    fontSize: '0.9em',
+                    fontFamily: 'monospace'
+                  }}
+                >
+                  {seg.slice(1, -1)}
+                </code>
+              );
+            }
+            if (seg.startsWith('*') && seg.endsWith('*') && seg.length > 2) {
+              return <em key={sIdx}>{seg.slice(1, -1)}</em>;
             }
             return <span key={sIdx}>{seg}</span>;
           })}
@@ -111,33 +181,143 @@ export const KenarAIView = () => {
     });
   };
 
-  const handleSendChat = async (customText = null) => {
-    const query = (customText ?? chatInput).trim();
-    if (!query || chatLoading) return;
+  const handleSendChat = useCallback(
+    async (customText = null) => {
+      const query = (customText ?? chatInput).trim();
+      if (!query || chatLoading) return;
 
-    const uid = `u-${messages.length + 1}-${Math.random().toString(36).slice(2, 7)}`;
-    const userMsg = { id: uid, role: 'user', text: query };
-    setMessages(prev => [...prev, userMsg]);
-    if (!customText) setChatInput('');
-    setChatLoading(true);
+      const uid = `u-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const userMsg = { id: uid, role: 'user', text: query };
+      const historySnapshot = messages;
+      setMessages(prev => [...prev, userMsg]);
+      if (!customText) setChatInput('');
+      setChatLoading(true);
 
-    try {
-      const res = await askKenarAI(query, { books, userBooks, currentUser, readingSessions });
-      const aid = `a-${messages.length + 2}-${Math.random().toString(36).slice(2, 7)}`;
-      setMessages(prev => [
-        ...prev,
-        {
-          id: aid,
-          role: 'assistant',
-          text: res.reply,
-          recommendedBooks: res.recommendedBooks || [],
-          followUps: res.followUps || [],
-          mode: res.mode
-        }
-      ]);
-    } finally {
-      setChatLoading(false);
+      try {
+        const res = await askKenarAI(query, {
+          books,
+          userBooks,
+          currentUser,
+          readingSessions,
+          rooms,
+          messages: roomMessages,
+          posts,
+          stories,
+          reviews,
+          users,
+          userFolders,
+          readingCalendarLogs,
+          savedPostIds,
+          notifications,
+          friendRequests,
+          theme,
+          activeAmbient,
+          timerState,
+          betaStatus,
+          activeTab,
+          conversationHistory: historySnapshot
+        });
+        const aid = `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+        setMessages(prev => [
+          ...prev,
+          {
+            id: aid,
+            role: 'assistant',
+            text: res.reply,
+            recommendedBooks: res.recommendedBooks || [],
+            actions: res.actions || [],
+            followUps: res.followUps || [],
+            mode: res.mode
+          }
+        ]);
+      } finally {
+        setChatLoading(false);
+      }
+    },
+    [
+      chatInput,
+      chatLoading,
+      messages,
+      books,
+      userBooks,
+      currentUser,
+      readingSessions,
+      rooms,
+      roomMessages,
+      posts,
+      stories,
+      reviews,
+      users,
+      userFolders,
+      readingCalendarLogs,
+      savedPostIds,
+      notifications,
+      friendRequests,
+      theme,
+      activeAmbient,
+      timerState,
+      betaStatus,
+      activeTab
+    ]
+  );
+
+  // Arama modalından "AI'ya Sor" ile gelindiyse otomatik soruyu gönder
+  useEffect(() => {
+    if (!pendingPrefill) return undefined;
+    const timer = setTimeout(() => {
+      const q = pendingPrefill;
+      setPendingPrefill('');
+      handleSendChat(q);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [pendingPrefill, handleSendChat]);
+
+  const handleActionClick = (act) => {
+    if (!act) return;
+    if (act.tab) {
+      setActiveTab(act.tab);
+      return;
     }
+    if (act.bookId) {
+      setSelectedBookId(act.bookId);
+      return;
+    }
+    switch (act.action) {
+      case 'open_timer':
+        setIsTimerModalOpen(true);
+        break;
+      case 'open_create_post':
+        setIsCreatePostOpen(true);
+        break;
+      case 'open_folders':
+        setIsFoldersModalOpen(true);
+        break;
+      case 'open_privacy':
+        setIsPrivacyOpen(true);
+        break;
+      case 'open_feedback':
+        setIsBetaFeedbackOpen(true);
+        break;
+      case 'toggle_ambient_rain':
+        toggleAmbientSound('rain');
+        break;
+      case 'ai_tab_mood':
+        setSubTab('mood');
+        break;
+      case 'ai_tab_quiz':
+        setSubTab('quiz');
+        break;
+      case 'ai_tab_settings':
+        setSubTab('settings');
+        break;
+      default:
+        break;
+    }
+  };
+
+  const handleResetChat = () => {
+    setMessages([createWelcomeMessage()]);
+    setChatInput('');
   };
 
   const handleRunMoodMatch = async () => {
@@ -180,10 +360,19 @@ export const KenarAIView = () => {
     setQuizFinished(false);
   };
 
+  const handleProviderChange = (nextProvider) => {
+    setAiProvider(nextProvider);
+    if (nextProvider === 'openai' && (!aiModel || aiModel.startsWith('gemini'))) {
+      setAiModel('gpt-4o-mini');
+    } else if (nextProvider === 'gemini' && (!aiModel || aiModel.startsWith('gpt'))) {
+      setAiModel('gemini-2.0-flash');
+    }
+  };
+
   const handleSaveAISettings = async (e) => {
     e.preventDefault();
     await saveAIConfig({ provider: aiProvider, apiKey: aiKey, model: aiModel });
-    showToast('Yapay zeka anahtarınız AES-256-GCM ile şifrelenerek kaydedildi!', '🔐');
+    showToast('Yapay zeka ayarlarınız AES-256-GCM ile şifrelenerek kaydedildi!', '🔐');
   };
 
   return (
@@ -209,10 +398,10 @@ export const KenarAIView = () => {
             <span>KENAR YAPAY ZEKA STÜDYOSU</span>
           </div>
           <h1 style={{ margin: 0, fontSize: '22px', fontWeight: 800, color: '#fff' }}>
-            Edebi Yapay Zeka Asistanın
+            Site & Edebiyat Yapay Zeka Asistanın
           </h1>
           <p style={{ margin: '4px 0 0', fontSize: '13.5px', color: 'rgba(255,255,255,0.82)' }}>
-            Kitap eşleştirme, kişisel okuma koçu, spoilersız analiz ve günlük edebiyat yarışması.
+            Site kullanımı, canlı hesabın, kitap odaları, güvenlik, kitap eşleştirme ve kişisel okuma koçu.
           </p>
         </div>
 
@@ -260,10 +449,52 @@ export const KenarAIView = () => {
             borderRadius: '16px',
             display: 'flex',
             flexDirection: 'column',
-            height: '580px',
+            height: '600px',
             overflow: 'hidden'
           }}
         >
+          {/* Sohbet Üst Durum Çubuğu */}
+          <div
+            style={{
+              padding: '10px 16px',
+              borderBottom: '1px solid var(--ig-border)',
+              background: 'var(--ig-bg)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              fontSize: '12px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--ig-text-2)' }}>
+              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', display: 'inline-block' }} />
+              <span>
+                Canlı Bağlam Aktif · {books.length > 0 ? 'Katalog' : ''} · Kitaplık · Odalar · Güvenlik · İstatistik
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleResetChat}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '4px',
+                padding: '4px 10px',
+                borderRadius: '999px',
+                border: '1px solid var(--ig-border)',
+                background: 'var(--ig-surface-alt)',
+                color: 'var(--ig-text-2)',
+                fontSize: '11.5px',
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
+              title="Sohbeti Sıfırla"
+            >
+              <RotateCcw size={12} />
+              <span>Yeni Sohbet</span>
+            </button>
+          </div>
+
           <div style={{ flex: 1, overflowY: 'auto', padding: '18px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             {messages.map(msg => (
               <div
@@ -277,7 +508,7 @@ export const KenarAIView = () => {
               >
                 <div
                   style={{
-                    maxWidth: '84%',
+                    maxWidth: '86%',
                     padding: '12px 16px',
                     borderRadius: msg.role === 'user' ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
                     background:
@@ -290,9 +521,43 @@ export const KenarAIView = () => {
                   }}
                 >
                   {renderRichText(msg.text)}
+                  {msg.role === 'assistant' && msg.mode && (
+                    <div style={{ marginTop: '6px', fontSize: '10.5px', color: 'var(--ig-text-2)', opacity: 0.8 }}>
+                      ⚡ {MODE_LABELS[msg.mode] || msg.mode}
+                    </div>
+                  )}
                 </div>
 
-                {/* Önerilen Kitap Kartları */}
+                {/* Doğrudan Sayfa / Araç Aksiyon Butonları */}
+                {msg.actions && msg.actions.length > 0 && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {msg.actions.map((act, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => handleActionClick(act)}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '6px 12px',
+                          borderRadius: '999px',
+                          border: '1px solid rgba(99, 102, 241, 0.35)',
+                          background: 'rgba(99, 102, 241, 0.12)',
+                          color: 'var(--ig-text)',
+                          fontSize: '12px',
+                          fontWeight: 700,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        <span>{act.label}</span>
+                        <ArrowRight size={12} />
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Önerilen / İlgili Kitap Kartları */}
                 {msg.recommendedBooks && msg.recommendedBooks.length > 0 && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px', width: '100%', maxWidth: '720px' }}>
                     {msg.recommendedBooks.map(({ book, reason }) => {
@@ -376,7 +641,7 @@ export const KenarAIView = () => {
             {chatLoading && (
               <div style={{ fontSize: '13px', color: 'var(--ig-text-2)', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <Sparkles size={15} color="#6366f1" />
-                <span>Kenar AI düşünüyor ve kataloğu tarıyor...</span>
+                <span>Kenar AI site verilerini ve kataloğu inceliyor...</span>
               </div>
             )}
             <div ref={chatEndRef} />
@@ -397,7 +662,7 @@ export const KenarAIView = () => {
           >
             <input
               type="text"
-              placeholder="Örn: Sabahattin Ali tarzında kısa ve hüzünlü bir kitap öner..."
+              placeholder="Site hakkında her şeyi sor: örn. Nasıl oda açarım? Şu an ne okuyorum? Dune kaç sayfa?"
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               style={{ flex: 1, borderRadius: '999px', padding: '10px 16px' }}
@@ -430,7 +695,7 @@ export const KenarAIView = () => {
           <div>
             <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800 }}>Bugün Ruh Halin Nasıl?</h2>
             <p style={{ margin: '4px 0 0', fontSize: '13.5px', color: 'var(--ig-text-2)' }}>
-              Duygu durumunu ve sayfa tercihini seç, Kenar AI 100+ kitaplık arşivden sana özel 3 kitap reçetesi hazırlasın.
+              Duygu durumunu ve sayfa tercihini seç, Kenar AI 110+ eserlik arşivden sana özel 3 kitap reçetesi hazırlasın.
             </p>
           </div>
 
@@ -659,12 +924,12 @@ export const KenarAIView = () => {
             <span>Hibrit Yapay Zeka Motoru Ayarları</span>
           </div>
           <p style={{ margin: 0, fontSize: '13.5px', color: 'var(--ig-text-2)', lineHeight: 1.5 }}>
-            Kenar, sıfır yapılandırma gerektiren yerleşik semantik edebi yapay zeka motoruyla her zaman çalışır. İsterseniz kendi <strong>Gemini</strong> veya <strong>OpenAI</strong> API anahtarınızı ekleyerek bulut tabanlı canlı LLM yanıtlarını da etkinleştirebilirsiniz.
+            Kenar, sıfır yapılandırma gerektiren yerleşik <strong>Kenar Site Zekası</strong> motoruyla site özelliklerini, hesabını ve kataloğu her zaman yanıtlar. İstersen kendi <strong>Gemini</strong> veya <strong>OpenAI</strong> API anahtarını ekleyerek bulut tabanlı canlı LLM yanıtlarını da etkinleştirebilirsin.
           </p>
 
           <div>
             <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>Sağlayıcı Modu</label>
-            <select value={aiProvider} onChange={(e) => setAiProvider(e.target.value)} style={{ width: '100%' }}>
+            <select value={aiProvider} onChange={(e) => handleProviderChange(e.target.value)} style={{ width: '100%' }}>
               <option value="auto">Otomatik (Anahtar varsa Canlı LLM, yoksa Yerleşik Kenar AI)</option>
               <option value="gemini">Google Gemini API</option>
               <option value="openai">OpenAI API</option>

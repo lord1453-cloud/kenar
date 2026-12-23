@@ -1,51 +1,64 @@
 import React, { useState } from 'react';
-import { 
-  ShieldCheck, 
-  KeyRound, 
-  UserPlus, 
-  LogIn, 
-  Send, 
-  Sparkles, 
-  CheckCircle2, 
+import {
+  ShieldCheck,
+  KeyRound,
+  UserPlus,
+  LogIn,
+  Send,
+  Sparkles,
+  CheckCircle2,
   AlertCircle,
-  Crown,
   Lock,
-  UserCheck
+  Eye,
+  EyeOff,
+  BookOpen,
+  AtSign,
+  Target
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
+import { GENRES } from '../../data/genres';
+import { evaluatePasswordStrength } from '../../services/securityService';
+import { KenarLogo } from '../common/KenarLogo';
 
 export const ClosedBetaGateModal = () => {
-  const { 
-    isBetaUnlocked, 
-    currentUser, 
-    registerUser, 
-    loginUser, 
-    showToast,
+  const {
+    isBetaUnlocked,
+    currentUser,
+    registerUser,
+    loginUser,
     betaStatus
   } = useApp();
 
+  const isRestrictedBeta = Boolean(betaStatus?.restrictedMode);
   const [tab, setTab] = useState('register'); // 'register' | 'login' | 'apply'
-  
-  // 1. Kayıt Formu State'leri (Davet Kodu Zorunlu)
+
+  // 1. Detaylı Normal Kayıt Formu State'leri
   const [registerData, setRegisterData] = useState({
     firstName: '',
     lastName: '',
+    username: '',
     age: '',
     email: '',
     password: '',
+    confirmPassword: '',
+    favoriteGenre: 'Roman',
+    readingGoal: '24',
+    bio: '',
     inviteCode: ''
   });
+  const [showRegPass, setShowRegPass] = useState(false);
   const [registerError, setRegisterError] = useState('');
   const [registerLoading, setRegisterLoading] = useState(false);
 
-  // 2. Birleşik Giriş Formu State'leri (Kurucu & Kayıtlı Beta Okurları)
+  // 2. Giriş Formu State'leri (Demo butonları ve sabit şifreler kaldırıldı)
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPass, setShowLoginPass] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
-  // 3. Davet İsteği Başvuru Formu State'leri
+  // 3. Kapalı Beta Aktifse Davet Başvurusu Formu
   const [applyName, setApplyName] = useState('');
   const [applyEmail, setApplyEmail] = useState('');
   const [applyDevice, setApplyDevice] = useState('web');
@@ -53,12 +66,13 @@ export const ClosedBetaGateModal = () => {
   const [applyStatus, setApplyStatus] = useState(null);
   const [applyLoading, setApplyLoading] = useState(false);
 
-  // Eğer zaten oturum açılmış ve beta kilidi açılmışsa modalı gösterme
   if (isBetaUnlocked && currentUser) {
     return null;
   }
 
-  // 1. Davet Kodu ile Kayıt Ol
+  const passStrength = evaluatePasswordStrength(registerData.password);
+  const strengthColors = ['#ef4444', '#ef4444', '#f59e0b', '#3b82f6', '#10b981', '#10b981'];
+
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setRegisterError('');
@@ -68,9 +82,15 @@ export const ClosedBetaGateModal = () => {
       return;
     }
 
+    const cleanUsername = registerData.username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+    if (registerData.username.trim() && cleanUsername.length < 3) {
+      setRegisterError('Kullanıcı adı en az 3 karakter olmalı (sadece harf, rakam ve _).');
+      return;
+    }
+
     const ageNum = parseInt(registerData.age, 10);
     if (isNaN(ageNum) || ageNum < 18) {
-      setRegisterError('Platform kuralları gereği Kapalı Beta\'ya yalnızca 18 yaş ve üzeri okurlar katılabilir.');
+      setRegisterError('Platform kuralları gereği yalnızca 18 yaş ve üzeri okurlar kayıt olabilir.');
       return;
     }
 
@@ -84,20 +104,33 @@ export const ClosedBetaGateModal = () => {
       return;
     }
 
-    if (!registerData.inviteCode.trim()) {
-      setRegisterError('Kapalı Beta testine katılabilmek için geçerli bir Beta Davet Kodu gereklidir.');
+    if (!passStrength.isAcceptable) {
+      setRegisterError('Güvenlik için şifreniz en az harf ve rakam/sembol kombinasyonu içermelidir.');
+      return;
+    }
+
+    if (registerData.password !== registerData.confirmPassword) {
+      setRegisterError('Girdiğiniz şifreler birbiriyle eşleşmiyor.');
+      return;
+    }
+
+    if (isRestrictedBeta && !registerData.inviteCode.trim()) {
+      setRegisterError('Kapalı Beta modu aktif olduğu için geçerli bir Davet Kodu gereklidir.');
       return;
     }
 
     setRegisterLoading(true);
-
     try {
       const res = await registerUser({
         firstName: registerData.firstName.trim(),
         lastName: registerData.lastName.trim(),
+        username: cleanUsername || undefined,
         age: ageNum,
         email: registerData.email.trim(),
         password: registerData.password,
+        favoriteGenre: registerData.favoriteGenre,
+        readingGoal: parseInt(registerData.readingGoal, 10) || 24,
+        bio: registerData.bio.trim() || undefined,
         inviteCode: registerData.inviteCode.trim().toUpperCase()
       });
 
@@ -111,7 +144,6 @@ export const ClosedBetaGateModal = () => {
     }
   };
 
-  // 2. Birleşik Giriş (Kurucu ve Önceden Kayıtlı Beta Okurları Ortak Giriş)
   const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setLoginError('');
@@ -122,31 +154,26 @@ export const ClosedBetaGateModal = () => {
     }
 
     setLoginLoading(true);
-
     try {
-      const res = await loginUser(loginEmail.trim(), loginPassword.trim());
+      const res = await loginUser(loginEmail.trim(), loginPassword);
       if (!res.success) {
-        setLoginError(res.error || 'Giriş başarısız. Lütfen bilgilerinizi kontrol ediniz.');
+        setLoginError(res.error || 'E-posta veya şifre hatalı.');
       }
     } catch {
-      setLoginError('Giriş yapılırken sunucu bağlantı hatası oluştu.');
+      setLoginError('Giriş yapılırken bağlantı hatası oluştu.');
     } finally {
       setLoginLoading(false);
     }
   };
 
-  // 3. Beta Katılım Başvurusu
   const handleApplySubmit = async (e) => {
     e.preventDefault();
     setApplyStatus(null);
-
     if (!applyEmail.trim() || !applyEmail.includes('@')) {
       setApplyStatus({ type: 'error', message: 'Lütfen geçerli bir e-posta adresi giriniz.' });
       return;
     }
-
     setApplyLoading(true);
-
     try {
       const res = await api.applyBeta({
         name: applyName.trim(),
@@ -154,9 +181,8 @@ export const ClosedBetaGateModal = () => {
         device: applyDevice,
         note: applyNote.trim()
       });
-
       if (res.success) {
-        setApplyStatus({ type: 'success', message: res.message || 'Başvurunuz başarıyla iletildi! Davet kodunuz e-posta ile gönderilecektir.' });
+        setApplyStatus({ type: 'success', message: res.message || 'Başvurunuz iletildi.' });
         setApplyName('');
         setApplyEmail('');
         setApplyNote('');
@@ -170,88 +196,94 @@ export const ClosedBetaGateModal = () => {
     }
   };
 
+  const genreOptions = [
+    'Roman',
+    'Türk Edebiyatı',
+    'Dünya Klasikleri',
+    ...GENRES.map(g => g.name)
+  ].filter((v, idx, arr) => arr.indexOf(v) === idx);
+
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      zIndex: 99999,
-      backgroundColor: 'rgba(9, 11, 17, 0.94)',
-      backdropFilter: 'blur(20px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '20px',
-      overflowY: 'auto'
-    }}>
-      <div style={{
-        width: '100%',
-        maxWidth: '520px',
-        backgroundColor: 'var(--bg-surface)',
-        borderRadius: 'var(--radius-lg)',
-        border: '1px solid var(--border-subtle)',
-        boxShadow: '0 24px 70px rgba(0,0,0,0.65)',
-        overflow: 'hidden',
-        margin: 'auto'
-      }}>
-        
-        {/* Üst Başlık & Rozet */}
-        <div style={{
-          padding: '26px 24px 18px',
-          textAlign: 'center',
-          borderBottom: '1px solid var(--border-subtle)',
-          background: 'radial-gradient(ellipse at top, rgba(245, 158, 11, 0.14) 0%, transparent 70%)'
-        }}>
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            width: '52px',
-            height: '52px',
-            borderRadius: '16px',
-            background: 'rgba(245, 158, 11, 0.15)',
-            border: '1px solid rgba(245, 158, 11, 0.3)',
-            marginBottom: '12px',
-            color: '#f59e0b'
-          }}>
-            <ShieldCheck size={28} />
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        zIndex: 99999,
+        backgroundColor: 'rgba(9, 11, 17, 0.94)',
+        backdropFilter: 'blur(20px)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px',
+        overflowY: 'auto'
+      }}
+    >
+      <div
+        style={{
+          width: '100%',
+          maxWidth: '580px',
+          backgroundColor: 'var(--bg-surface)',
+          borderRadius: 'var(--radius-lg)',
+          border: '1px solid var(--border-subtle)',
+          boxShadow: '0 24px 70px rgba(0,0,0,0.65)',
+          overflow: 'hidden',
+          margin: 'auto'
+        }}
+      >
+        {/* Üst Marka Başlığı */}
+        <div
+          style={{
+            padding: '24px 24px 18px',
+            textAlign: 'center',
+            borderBottom: '1px solid var(--border-subtle)',
+            background: 'radial-gradient(ellipse at top, rgba(99, 102, 241, 0.16) 0%, transparent 72%)'
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '10px' }}>
+            <KenarLogo size={38} showText={true} />
           </div>
 
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '3px 10px',
-            borderRadius: '20px',
-            background: 'rgba(245, 158, 11, 0.15)',
-            color: '#f59e0b',
-            fontSize: '0.74rem',
-            fontWeight: 700,
-            marginBottom: '8px'
-          }}>
-            <Sparkles size={13} />
-            <span>KAPALI BETA • TEK HESAP SİSTEMİ</span>
+          <div
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '4px 12px',
+              borderRadius: '999px',
+              background: isRestrictedBeta ? 'rgba(245, 158, 11, 0.15)' : 'rgba(16, 185, 129, 0.14)',
+              color: isRestrictedBeta ? '#f59e0b' : '#10b981',
+              fontSize: '0.74rem',
+              fontWeight: 700,
+              marginBottom: '8px'
+            }}
+          >
+            {isRestrictedBeta ? <Lock size={12} /> : <ShieldCheck size={13} />}
+            <span>{isRestrictedBeta ? 'KAPALI BETA • DAVETİYELİ ERİŞİM' : 'PBKDF2 & AES-256-GCM KORUMALI OKUR KULÜBÜ'}</span>
           </div>
 
-          <h2 style={{ fontSize: '1.45rem', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 6px', letterSpacing: '-0.3px' }}>
-            Luku Kapalı Beta
+          <h2 style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-main)', margin: '0 0 6px', letterSpacing: '-0.3px' }}>
+            Edebi Sosyal Okuma Topluluğuna Hoş Geldin
           </h2>
           <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.5 }}>
-            Kapalı Beta testine katılabilmek için davet kodunuzla tekil okur hesabınızı oluşturmanız gerekmektedir. Kayıt olmadan içeri girilemez.
+            Kendi kişisel okur profilini oluşturarak kitap raflarını, 3D klasörlerini, kitap odalarını ve Kenar AI asistanını kullanmaya başla.
           </p>
         </div>
 
         {/* Sekme Seçici */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: '1.2fr 1fr 1fr',
-          borderBottom: '1px solid var(--border-subtle)',
-          backgroundColor: 'var(--bg-surface-elevated)'
-        }}>
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: isRestrictedBeta ? '1.1fr 1fr 1fr' : '1fr 1fr',
+            borderBottom: '1px solid var(--border-subtle)',
+            backgroundColor: 'var(--bg-surface-elevated)'
+          }}
+        >
           <button
+            type="button"
             onClick={() => setTab('register')}
             style={{
-              padding: '13px 8px',
-              fontSize: '0.8rem',
+              padding: '13px 10px',
+              fontSize: '0.84rem',
               fontWeight: tab === 'register' ? 700 : 500,
               background: 'transparent',
               border: 'none',
@@ -261,17 +293,19 @@ export const ClosedBetaGateModal = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '6px',
-              transition: 'all 0.15s ease'
+              gap: '6px'
             }}
           >
-            <UserPlus size={15} /> Davetle Kayıt Ol
+            <UserPlus size={15} />
+            <span>Kayıt Ol</span>
           </button>
+
           <button
+            type="button"
             onClick={() => setTab('login')}
             style={{
-              padding: '13px 8px',
-              fontSize: '0.8rem',
+              padding: '13px 10px',
+              fontSize: '0.84rem',
               fontWeight: tab === 'login' ? 700 : 500,
               background: 'transparent',
               border: 'none',
@@ -281,172 +315,257 @@ export const ClosedBetaGateModal = () => {
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '6px',
-              transition: 'all 0.15s ease'
+              gap: '6px'
             }}
           >
-            <LogIn size={15} /> Giriş Yap
+            <LogIn size={15} />
+            <span>Giriş Yap</span>
           </button>
-          <button
-            onClick={() => setTab('apply')}
-            style={{
-              padding: '13px 8px',
-              fontSize: '0.8rem',
-              fontWeight: tab === 'apply' ? 700 : 500,
-              background: 'transparent',
-              border: 'none',
-              borderBottom: tab === 'apply' ? '2px solid var(--color-primary)' : '2px solid transparent',
-              color: tab === 'apply' ? 'var(--color-primary)' : 'var(--text-dim)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px',
-              transition: 'all 0.15s ease'
-            }}
-          >
-            <Send size={15} /> Davet İste
-          </button>
+
+          {isRestrictedBeta && (
+            <button
+              type="button"
+              onClick={() => setTab('apply')}
+              style={{
+                padding: '13px 10px',
+                fontSize: '0.82rem',
+                fontWeight: tab === 'apply' ? 700 : 500,
+                background: 'transparent',
+                border: 'none',
+                borderBottom: tab === 'apply' ? '2px solid var(--color-primary)' : '2px solid transparent',
+                color: tab === 'apply' ? 'var(--color-primary)' : 'var(--text-dim)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px'
+              }}
+            >
+              <Send size={14} />
+              <span>Davet İste</span>
+            </button>
+          )}
         </div>
 
-        {/* Tab İçerikleri */}
-        <div style={{ padding: '22px 24px 26px' }}>
-          
-          {/* 1. DAVET KODU İLE KAYIT OL (Ana Akış) */}
+        {/* Form Alanları */}
+        <div style={{ padding: '22px 24px 24px' }}>
+          {/* 1. DETAYLI NORMAL KAYIT FORMU */}
           {tab === 'register' && (
-            <form onSubmit={handleRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '13px' }}>
-              
+            <form onSubmit={handleRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {registerError && (
-                <div style={{
-                  padding: '10px 12px',
-                  borderRadius: 'var(--radius-xs)',
-                  background: 'var(--color-danger-light)',
-                  color: 'var(--color-danger)',
-                  fontSize: '0.82rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}>
-                  <AlertCircle size={15} />
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-xs)',
+                    background: 'var(--color-danger-light)',
+                    border: '1px solid var(--color-danger)',
+                    color: 'var(--color-danger)',
+                    fontSize: '0.82rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}
+                >
+                  <AlertCircle size={15} style={{ flexShrink: 0 }} />
                   <span>{registerError}</span>
                 </div>
               )}
 
-              {/* Ad & Soyad */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '5px', color: 'var(--text-main)' }}>
-                    Adınız *
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    Ad *
                   </label>
                   <input
                     type="text"
-                    placeholder="Ad"
+                    placeholder="Örn: Zeynep"
                     value={registerData.firstName}
-                    onChange={(e) => setRegisterData(prev => ({ ...prev, firstName: e.target.value }))}
+                    onChange={(e) => setRegisterData(p => ({ ...p, firstName: e.target.value }))}
                     style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
                     required
                   />
                 </div>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '5px', color: 'var(--text-main)' }}>
-                    Soyadınız *
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    Soyad *
                   </label>
                   <input
                     type="text"
-                    placeholder="Soyad"
+                    placeholder="Örn: Kaya"
                     value={registerData.lastName}
-                    onChange={(e) => setRegisterData(prev => ({ ...prev, lastName: e.target.value }))}
+                    onChange={(e) => setRegisterData(p => ({ ...p, lastName: e.target.value }))}
                     style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
                     required
                   />
                 </div>
               </div>
 
-              {/* Yaş & E-posta */}
-              <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: '10px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '10px' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '5px', color: 'var(--text-main)' }}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    <AtSign size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '3px' }} />
+                    Kullanıcı Adı (İsteğe bağlı)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="ornek_okur"
+                    value={registerData.username}
+                    onChange={(e) => setRegisterData(p => ({ ...p, username: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
                     Yaş (18+) *
                   </label>
                   <input
                     type="number"
                     min="18"
-                    max="110"
-                    placeholder="18"
+                    max="120"
+                    placeholder="22"
                     value={registerData.age}
-                    onChange={(e) => setRegisterData(prev => ({ ...prev, age: e.target.value }))}
-                    style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
-                    required
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '5px', color: 'var(--text-main)' }}>
-                    E-posta Adresi *
-                  </label>
-                  <input
-                    type="email"
-                    placeholder="okur@kitapkulubu.com"
-                    value={registerData.email}
-                    onChange={(e) => setRegisterData(prev => ({ ...prev, email: e.target.value }))}
+                    onChange={(e) => setRegisterData(p => ({ ...p, age: e.target.value }))}
                     style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
                     required
                   />
                 </div>
               </div>
 
-              {/* Şifre */}
               <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '5px', color: 'var(--text-main)' }}>
-                  Şifre Belirleyin *
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
+                  E-posta Adresi *
                 </label>
                 <input
-                  type="password"
-                  placeholder="En az 6 karakter"
-                  value={registerData.password}
-                  onChange={(e) => setRegisterData(prev => ({ ...prev, password: e.target.value }))}
+                  type="email"
+                  placeholder="okur@eposta.com"
+                  value={registerData.email}
+                  onChange={(e) => setRegisterData(p => ({ ...p, email: e.target.value }))}
                   style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
                   required
                 />
               </div>
 
-              {/* Beta Davet Kodu */}
-              <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '5px', color: 'var(--color-primary)' }}>
-                  🔑 Beta Davet Kodu (Zorunlu) *
-                </label>
-                <input
-                  type="text"
-                  placeholder="Örn: BETA-KITAP-2026"
-                  value={registerData.inviteCode}
-                  onChange={(e) => setRegisterData(prev => ({ ...prev, inviteCode: e.target.value.toUpperCase() }))}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    fontSize: '0.95rem',
-                    fontFamily: 'monospace',
-                    letterSpacing: '1px',
-                    borderRadius: 'var(--radius-sm)',
-                    border: '1px solid var(--color-primary)'
-                  }}
-                  required
-                />
-                <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                  Kurucu tarafından sağlanan davet kodunuzu giriniz.
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    Şifre (En az 6 karakter) *
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type={showRegPass ? 'text' : 'password'}
+                      placeholder="Harf + rakam/sembol"
+                      value={registerData.password}
+                      onChange={(e) => setRegisterData(p => ({ ...p, password: e.target.value }))}
+                      style={{ width: '100%', padding: '9px 36px 9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
+                      required
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowRegPass(s => !s)}
+                      style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', padding: '4px' }}
+                      aria-label="Şifreyi Göster/Gizle"
+                    >
+                      {showRegPass ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    Şifre Tekrar *
+                  </label>
+                  <input
+                    type={showRegPass ? 'text' : 'password'}
+                    placeholder="Şifreni doğrula"
+                    value={registerData.confirmPassword}
+                    onChange={(e) => setRegisterData(p => ({ ...p, confirmPassword: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
+                    required
+                  />
                 </div>
               </div>
 
-              {/* Bilgilendirme Kutusu */}
-              <div style={{
-                padding: '9px 12px',
-                borderRadius: 'var(--radius-xs)',
-                background: 'rgba(59, 130, 246, 0.08)',
-                border: '1px solid rgba(59, 130, 246, 0.2)',
-                fontSize: '0.76rem',
-                color: 'var(--text-muted)',
-                lineHeight: 1.4
-              }}>
-                ℹ️ Kapalı Beta sürecinde her kullanıcının tek bir kişisel hesabı bulunur. Kayıt olduktan sonra tekil hesabınızla giriş yaparsınız.
+              {registerData.password && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                  <div style={{ display: 'flex', gap: '4px', height: '4px' }}>
+                    {[1, 2, 3, 4, 5].map(step => (
+                      <div
+                        key={step}
+                        style={{
+                          flex: 1,
+                          borderRadius: '999px',
+                          background: step <= passStrength.score ? strengthColors[passStrength.score] : 'var(--border-subtle)'
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <div style={{ fontSize: '0.73rem', color: strengthColors[passStrength.score], fontWeight: 600 }}>
+                    Şifre Gücü: {passStrength.label} ({passStrength.score}/5)
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: '10px' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    <BookOpen size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} />
+                    Favori Edebiyat Türün
+                  </label>
+                  <select
+                    value={registerData.favoriteGenre}
+                    onChange={(e) => setRegisterData(p => ({ ...p, favoriteGenre: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 10px', fontSize: '0.86rem', borderRadius: 'var(--radius-sm)' }}
+                  >
+                    {genreOptions.map(g => (
+                      <option key={g} value={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
+                    <Target size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} />
+                    Yıllık Kitap Hedefi
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="365"
+                    value={registerData.readingGoal}
+                    onChange={(e) => setRegisterData(p => ({ ...p, readingGoal: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
+                  />
+                </div>
               </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
+                  Kısa Okur Notu / Biyografi (İsteğe bağlı)
+                </label>
+                <input
+                  type="text"
+                  maxLength={160}
+                  placeholder="Örn: Akşam kahvesi eşliğinde klasikler ve kenar notları."
+                  value={registerData.bio}
+                  onChange={(e) => setRegisterData(p => ({ ...p, bio: e.target.value }))}
+                  style={{ width: '100%', padding: '9px 12px', fontSize: '0.86rem', borderRadius: 'var(--radius-sm)' }}
+                />
+              </div>
+
+              {isRestrictedBeta && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, marginBottom: '4px', color: 'var(--color-primary)' }}>
+                    <KeyRound size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '4px' }} />
+                    Davet Kodu *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Davet kodunuzu girin"
+                    value={registerData.inviteCode}
+                    onChange={(e) => setRegisterData(p => ({ ...p, inviteCode: e.target.value }))}
+                    style={{ width: '100%', padding: '9px 12px', fontSize: '0.9rem', fontFamily: 'monospace', borderRadius: 'var(--radius-sm)' }}
+                    required
+                  />
+                </div>
+              )}
 
               <button
                 type="submit"
@@ -456,7 +575,7 @@ export const ClosedBetaGateModal = () => {
                   width: '100%',
                   padding: '12px',
                   fontWeight: 700,
-                  fontSize: '0.92rem',
+                  fontSize: '0.94rem',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -464,30 +583,16 @@ export const ClosedBetaGateModal = () => {
                   marginTop: '4px'
                 }}
               >
-                {registerLoading ? (
-                  <span>Hesap Oluşturuluyor...</span>
-                ) : (
-                  <>
-                    <UserCheck size={17} />
-                    <span>Beta Hesabımı Aç ve Giriş Yap</span>
-                  </>
-                )}
+                <UserPlus size={17} />
+                <span>{registerLoading ? 'Hesap Şifreleniyor...' : 'Okur Hesabımı Oluştur'}</span>
               </button>
 
-              <div style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                Zaten kayıtlı bir hesabınız var mı?{' '}
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', textAlign: 'center', lineHeight: 1.4 }}>
+                Parolanız PBKDF2-HMAC-SHA256 (100.000 tur) ile özetlenerek korunur. Zaten hesabın var mı?{' '}
                 <button
                   type="button"
                   onClick={() => setTab('login')}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--color-primary)',
-                    fontWeight: 600,
-                    cursor: 'pointer',
-                    textDecoration: 'underline',
-                    padding: 0
-                  }}
+                  style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
                 >
                   Giriş Yap
                 </button>
@@ -495,65 +600,68 @@ export const ClosedBetaGateModal = () => {
             </form>
           )}
 
-          {/* 2. STANDART GİRİŞ YAP */}
+          {/* 2. GÜVENLİ GİRİŞ FORMU */}
           {tab === 'login' && (
             <form onSubmit={handleLoginSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.5 }}>
-                Kayıtlı e-posta adresiniz ve şifreniz ile oturum açınız:
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.45 }}>
+                Kayıtlı okur veya yönetici hesabınla güvenli oturum aç.
               </p>
 
               {loginError && (
-                <div style={{
-                  padding: '10px 12px',
-                  borderRadius: 'var(--radius-xs)',
-                  background: 'var(--color-danger-light)',
-                  color: 'var(--color-danger)',
-                  fontSize: '0.82rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}>
-                  <AlertCircle size={15} />
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-xs)',
+                    background: 'var(--color-danger-light)',
+                    border: '1px solid var(--color-danger)',
+                    color: 'var(--color-danger)',
+                    fontSize: '0.82rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}
+                >
+                  <AlertCircle size={15} style={{ flexShrink: 0 }} />
                   <span>{loginError}</span>
                 </div>
               )}
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' }}>
-                  E-posta Adresi
+                  E-posta Adresi *
                 </label>
                 <input
                   type="email"
-                  placeholder="ornek@kitapkulubu.com"
+                  placeholder="eposta@adresiniz.com"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 14px',
-                    fontSize: '0.9rem',
-                    borderRadius: 'var(--radius-sm)'
-                  }}
+                  style={{ width: '100%', padding: '10px 14px', fontSize: '0.9rem', borderRadius: 'var(--radius-sm)' }}
                   required
                 />
               </div>
 
               <div>
                 <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' }}>
-                  Şifre
+                  Şifre *
                 </label>
-                <input
-                  type="password"
-                  placeholder="Şifreniz"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 14px',
-                    fontSize: '0.9rem',
-                    borderRadius: 'var(--radius-sm)'
-                  }}
-                  required
-                />
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={showLoginPass ? 'text' : 'password'}
+                    placeholder="Şifreniz"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    style={{ width: '100%', padding: '10px 38px 10px 14px', fontSize: '0.9rem', borderRadius: 'var(--radius-sm)' }}
+                    required
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowLoginPass(s => !s)}
+                    style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--text-dim)', cursor: 'pointer', padding: '4px' }}
+                    aria-label="Şifreyi Göster/Gizle"
+                  >
+                    {showLoginPass ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
               </div>
 
               <button
@@ -569,61 +677,15 @@ export const ClosedBetaGateModal = () => {
                   alignItems: 'center',
                   justifyContent: 'center',
                   gap: '8px',
-                  marginTop: '6px'
+                  marginTop: '4px'
                 }}
               >
-                {loginLoading ? (
-                  <span>Doğrulanıyor...</span>
-                ) : (
-                  <>
-                    <LogIn size={17} />
-                    <span>Oturum Aç</span>
-                  </>
-                )}
+                <LogIn size={17} />
+                <span>{loginLoading ? 'Doğrulanıyor...' : 'Güvenli Oturum Aç'}</span>
               </button>
 
-              {/* Hızlı Test & Demo Girişi Butonları */}
-              <div style={{
-                marginTop: '10px',
-                padding: '10px',
-                borderRadius: 'var(--radius-sm)',
-                background: 'rgba(255, 255, 255, 0.03)',
-                border: '1px dashed var(--border-subtle)',
-                textAlign: 'center'
-              }}>
-                <div style={{ fontSize: '0.74rem', color: 'var(--text-dim)', marginBottom: '8px', fontWeight: 600 }}>
-                  ⚡ HIZLI TEST / DEMO GİRİŞİ:
-                </div>
-                <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    onClick={() => { setLoginEmail('kurucu@kitapkulubu.com'); setLoginPassword('123456'); }}
-                    className="badge badge-orange"
-                    style={{ cursor: 'pointer', border: 'none', padding: '5px 9px', fontSize: '0.74rem' }}
-                  >
-                    👑 Kurucu (Ayşe)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setLoginEmail('yasmin@kitapkulubu.com'); setLoginPassword('123456'); }}
-                    className="badge badge-purple"
-                    style={{ cursor: 'pointer', border: 'none', padding: '5px 9px', fontSize: '0.74rem' }}
-                  >
-                    ✍️ Yazar (Yasmin)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setLoginEmail('can@kitapkulubu.com'); setLoginPassword('123456'); }}
-                    className="badge badge-green"
-                    style={{ cursor: 'pointer', border: 'none', padding: '5px 9px', fontSize: '0.74rem' }}
-                  >
-                    📖 Okur (Can)
-                  </button>
-                </div>
-              </div>
-
               <div style={{ textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                Henüz beta hesabınız yok mu?{' '}
+                Henüz hesabın yok mu?{' '}
                 <button
                   type="button"
                   onClick={() => setTab('register')}
@@ -637,118 +699,74 @@ export const ClosedBetaGateModal = () => {
                     padding: 0
                   }}
                 >
-                  Davet Kodu ile Kayıt Ol
+                  Hemen Kayıt Ol
                 </button>
               </div>
             </form>
           )}
 
-          {/* 3. DAVET İSTE (Başvuru Formu) */}
-          {tab === 'apply' && (
+          {/* 3. DAVET İSTE (Yalnızca Kapalı Beta Kısıtlı Modda) */}
+          {isRestrictedBeta && tab === 'apply' && (
             <form onSubmit={handleApplySubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
               <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0, lineHeight: 1.4 }}>
-                Henüz bir davet kodunuz yoksa, geliştirici ekibine kapalı beta katılım başvurusu iletebilirsiniz:
+                Kapalı Beta erişim talebinizi buradan iletebilirsiniz:
               </p>
 
               {applyStatus && (
-                <div style={{
-                  padding: '10px 12px',
-                  borderRadius: 'var(--radius-xs)',
-                  background: applyStatus.type === 'success' ? 'var(--color-success-light)' : 'var(--color-danger-light)',
-                  color: applyStatus.type === 'success' ? 'var(--color-success)' : 'var(--color-danger)',
-                  fontSize: '0.82rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '8px'
-                }}>
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-xs)',
+                    background: applyStatus.type === 'success' ? 'var(--color-success-light)' : 'var(--color-danger-light)',
+                    color: applyStatus.type === 'success' ? 'var(--color-success)' : 'var(--color-danger)',
+                    fontSize: '0.82rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}
+                >
                   {applyStatus.type === 'success' ? <CheckCircle2 size={15} /> : <AlertCircle size={15} />}
                   <span>{applyStatus.message}</span>
                 </div>
               )}
 
-              <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' }}>
-                  Adınız ve Soyadınız
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ad Soyad"
-                  value={applyName}
-                  onChange={(e) => setApplyName(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' }}>
-                  E-posta Adresiniz *
-                </label>
-                <input
-                  type="email"
-                  placeholder="davetiye@kitapkulubu.com"
-                  value={applyEmail}
-                  onChange={(e) => setApplyEmail(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
-                  required
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' }}>
-                  Test Edeceğiniz Cihaz
-                </label>
-                <select
-                  value={applyDevice}
-                  onChange={(e) => setApplyDevice(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
-                >
-                  <option value="web">Web Tarayıcısı (Masaüstü)</option>
-                  <option value="ios">Apple iPhone (iOS / TestFlight)</option>
-                  <option value="android">Android Cihaz (APK / Play Internal)</option>
-                </select>
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' }}>
-                  Okuma Alışkanlıklarınız ve Notunuz (İsteğe bağlı)
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="Hangi türleri okursunuz, test sürecinde neyi denemek istersiniz?"
-                  value={applyNote}
-                  onChange={(e) => setApplyNote(e.target.value)}
-                  style={{ width: '100%', padding: '9px 12px', fontSize: '0.84rem', borderRadius: 'var(--radius-sm)', resize: 'vertical' }}
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={applyLoading}
-                className="btn btn-secondary"
-                style={{
-                  width: '100%',
-                  padding: '11px',
-                  fontWeight: 600,
-                  fontSize: '0.9rem',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  marginTop: '4px'
-                }}
+              <input
+                type="text"
+                placeholder="Ad Soyad"
+                value={applyName}
+                onChange={(e) => setApplyName(e.target.value)}
+                style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
+              />
+              <input
+                type="email"
+                placeholder="eposta@adresiniz.com"
+                value={applyEmail}
+                onChange={(e) => setApplyEmail(e.target.value)}
+                style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
+                required
+              />
+              <select
+                value={applyDevice}
+                onChange={(e) => setApplyDevice(e.target.value)}
+                style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
               >
-                {applyLoading ? (
-                  <span>Gönderiliyor...</span>
-                ) : (
-                  <>
-                    <Send size={15} />
-                    <span>Davet Talebini Gönder</span>
-                  </>
-                )}
+                <option value="web">Web Tarayıcısı (Masaüstü)</option>
+                <option value="ios">Apple iPhone (iOS)</option>
+                <option value="android">Android Cihaz</option>
+              </select>
+              <textarea
+                rows={2}
+                placeholder="Okuma alışkanlıklarınız ve notunuz (isteğe bağlı)"
+                value={applyNote}
+                onChange={(e) => setApplyNote(e.target.value)}
+                style={{ width: '100%', padding: '9px 12px', fontSize: '0.84rem', borderRadius: 'var(--radius-sm)', resize: 'vertical' }}
+              />
+              <button type="submit" disabled={applyLoading} className="btn btn-secondary" style={{ width: '100%', padding: '11px', fontWeight: 600 }}>
+                <Sparkles size={15} />
+                <span>{applyLoading ? 'Gönderiliyor...' : 'Davet Talebini Gönder'}</span>
               </button>
             </form>
           )}
-
         </div>
       </div>
     </div>

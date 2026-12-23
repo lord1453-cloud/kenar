@@ -20,7 +20,7 @@ router.get('/status', (req, res) => {
 });
 
 router.post('/chat', aiLimiter, async (req, res) => {
-  const { prompt, systemPrompt } = req.body || {};
+  const { prompt, systemPrompt, history } = req.body || {};
   if (!prompt || typeof prompt !== 'string' || !prompt.trim()) {
     return res.status(400).json({ error: 'İstek metni boş olamaz.' });
   }
@@ -28,20 +28,34 @@ router.post('/chat', aiLimiter, async (req, res) => {
   const cleanPrompt = sanitizeInput(prompt, 2000);
   const sys = sanitizeInput(
     systemPrompt || 'Sen Kenar Kitap Kulübü edebi yapay zeka asistanısın. Türkçe, sıcak ve kısa yanıt ver.',
-    1000
+    10000
   );
+  const cleanHistory = Array.isArray(history)
+    ? history
+        .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+        .slice(-6)
+        .map(m => ({ role: m.role, text: sanitizeInput(m.text, 1000) }))
+    : [];
 
   try {
     if (process.env.GEMINI_API_KEY) {
       const model = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+      const contents = [
+        ...cleanHistory.map(m => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.text }]
+        })),
+        { role: 'user', parts: [{ text: cleanPrompt }] }
+      ];
       const r = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: `${sys}\n\n${cleanPrompt}` }] }],
-            generationConfig: { temperature: 0.75, maxOutputTokens: 750 }
+            systemInstruction: { parts: [{ text: sys }] },
+            contents,
+            generationConfig: { temperature: 0.65, maxOutputTokens: 900 }
           })
         }
       );
@@ -53,6 +67,11 @@ router.post('/chat', aiLimiter, async (req, res) => {
     }
 
     if (process.env.OPENAI_API_KEY) {
+      const openAiMsgs = [
+        { role: 'system', content: sys },
+        ...cleanHistory.map(m => ({ role: m.role, content: m.text })),
+        { role: 'user', content: cleanPrompt }
+      ];
       const r = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
         headers: {
@@ -61,12 +80,9 @@ router.post('/chat', aiLimiter, async (req, res) => {
         },
         body: JSON.stringify({
           model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
-          messages: [
-            { role: 'system', content: sys },
-            { role: 'user', content: cleanPrompt }
-          ],
-          temperature: 0.7,
-          max_tokens: 700
+          messages: openAiMsgs,
+          temperature: 0.6,
+          max_tokens: 900
         })
       });
       if (r.ok) {

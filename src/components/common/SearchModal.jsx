@@ -71,6 +71,13 @@ export const SearchModal = () => {
           <button
             type="button"
             onClick={() => {
+              if (query.trim()) {
+                try {
+                  sessionStorage.setItem('kenar_ai_prefill', query.trim());
+                } catch {
+                  // ignore storage errors
+                }
+              }
               setIsSearchOpen(false);
               setActiveTab('ai');
             }}

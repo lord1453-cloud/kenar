@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { api } from '../services/api';
+import { api, getAuthToken, getRuntimeApiBase } from '../services/api';
 import { 
   INITIAL_USERS, 
   INITIAL_BOOKS, 
@@ -73,43 +73,76 @@ export const AppProvider = ({ children }) => {
     showToast('Özel tema rengi güncellendi', '🎨');
   };
 
-  // State initialization with localStorage fallback & sync
+  // State initialization with localStorage fallback & sync (zayıf demo hash'leri kilitle)
   const [users, setUsers] = useState(() => {
     const saved = localStorage.getItem('kk_users');
     let list = saved ? JSON.parse(saved) : INITIAL_USERS;
-    
-    // Ensure all INITIAL_USERS & RICH_ADDITIONAL_USERS exist
+
     const allSeedUsers = [...INITIAL_USERS, ...RICH_ADDITIONAL_USERS];
     allSeedUsers.forEach(initU => {
       const idx = list.findIndex(u => u.id === initU.id);
       if (idx === -1) {
         list.push(initU);
       } else {
-        // preserve role, isStarUser and avatar
         list[idx] = { ...initU, ...list[idx], role: initU.role, isStarUser: initU.isStarUser };
       }
     });
 
+    const envFounderEmail =
+      typeof import.meta !== 'undefined' && import.meta.env?.VITE_FOUNDER_EMAIL
+        ? import.meta.env.VITE_FOUNDER_EMAIL.trim().toLowerCase()
+        : '';
+    const envFounderName =
+      typeof import.meta !== 'undefined' && import.meta.env?.VITE_FOUNDER_NAME
+        ? import.meta.env.VITE_FOUNDER_NAME.trim()
+        : '';
+    const envFounderHash =
+      typeof import.meta !== 'undefined' && import.meta.env?.VITE_FOUNDER_PASSWORD_HASH
+        ? import.meta.env.VITE_FOUNDER_PASSWORD_HASH.trim()
+        : '';
+
     list = list.map(u => {
-      if (u.id === 'user-1') {
-        return {
-          ...u,
-          username: 'ayseyilmaz',
-          firstName: 'Ayşe',
-          lastName: 'Yılmaz',
-          fullName: 'Ayşe Yılmaz',
-          email: 'kurucu@kitapkulubu.com',
-          role: 'founder',
-          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&h=300&q=80'
-        };
+      let next = { ...u };
+      // Eski zayıf demo hash'lerini devre dışı bırak (yalnızca PBKDF2 / Scrypt geçerli)
+      if (
+        typeof next.passwordHash === 'string' &&
+        (next.passwordHash.startsWith('hash_sha256_') || /^hash_[A-Za-z0-9+/=]+$/.test(next.passwordHash))
+      ) {
+        next.passwordHash = 'locked_seed_account';
       }
-      return u;
+      if (next.role === 'founder' && envFounderHash.startsWith('pbkdf2_sha256$')) {
+        next.passwordHash = envFounderHash;
+        if (envFounderEmail) next.email = envFounderEmail;
+        if (envFounderName) {
+          const parts = envFounderName.split(/\s+/);
+          next.fullName = envFounderName;
+          next.firstName = parts[0] || envFounderName;
+          next.lastName = parts.slice(1).join(' ') || 'Kurucu';
+        }
+      }
+      return next;
     });
+
     return list;
   });
 
   const [currentUserId, setCurrentUserId] = useState(() => {
-    return localStorage.getItem('kk_current_user_id') || 'user-1';
+    const savedId = localStorage.getItem('kk_current_user_id');
+    if (!savedId) return null;
+    try {
+      const savedUsers = JSON.parse(localStorage.getItem('kk_users') || '[]');
+      const matched = savedUsers.find(u => u.id === savedId);
+      const hasVerifiedAuth =
+        Boolean(getAuthToken()) || Boolean(matched?.passwordHash?.startsWith('pbkdf2_sha256$'));
+      if (!matched || !hasVerifiedAuth) {
+        localStorage.removeItem('kk_current_user_id');
+        localStorage.removeItem('kk_beta_unlocked');
+        return null;
+      }
+      return savedId;
+    } catch {
+      return null;
+    }
   });
 
   // Kullanıcı ve oturum bilgilerini kalıcı olarak sakla (Sayfa yenilendiğinde asla kaybolmaz)
@@ -537,14 +570,13 @@ export const AppProvider = ({ children }) => {
     environment: 'beta',
     appVersion: '0.1.0-beta',
     buildNumber: 1,
-    restrictedMode: true,
+    restrictedMode: false,
     detectedPlatform: 'web'
   });
   const [isBetaUnlocked, setIsBetaUnlocked] = useState(() => {
     const saved = localStorage.getItem('kk_beta_unlocked');
-    if (saved === 'false') return false;
-    // Varsayılan olarak açık: kullanıcılar sayfayı yenilediklerinde veya girdiklerinde hesap açmaya zorlanmaz
-    return true;
+    const savedUid = localStorage.getItem('kk_current_user_id');
+    return saved === 'true' && Boolean(savedUid);
   });
 
   useEffect(() => {
@@ -906,7 +938,7 @@ export const AppProvider = ({ children }) => {
       console.warn('API login offline fallback', e);
     }
 
-    // 2. Yerel kullanıcı listesinden kriptografik doğrulama
+    // 2. Yerel kullanıcı listesinden yalnızca gerçek PBKDF2-HMAC-SHA256 doğrulaması (123456/eski demo şifreleri kapalı)
     const matched = users.find(u => u.email.toLowerCase() === emailNorm);
     if (!matched) {
       return { success: false, error: 'E-posta adresi veya şifre hatalı.' };
@@ -915,18 +947,6 @@ export const AppProvider = ({ children }) => {
     let isValidPass = false;
     if (matched.passwordHash && matched.passwordHash.startsWith('pbkdf2_sha256$')) {
       isValidPass = await verifyPasswordPBKDF2(password, matched.passwordHash);
-    } else if (matched.passwordHash && matched.passwordHash.startsWith('hash_sha256_')) {
-      // Yalnızca başlangıçtaki yerleşik demo hesapları için ilk girişte PBKDF2'ye otomatik yükselt
-      const isSeededDemoUser = ['kurucu@kitapkulubu.com', 'yasmin@kitapkulubu.com', 'can@kitapkulubu.com'].includes(emailNorm);
-      if (isSeededDemoUser && (password === '123456' || password === matched.passwordHash)) {
-        isValidPass = true;
-        const upgradedHash = await hashPasswordPBKDF2(password);
-        setUsers(prev => prev.map(u => (u.id === matched.id ? { ...u, passwordHash: upgradedHash } : u)));
-      }
-    } else if (matched.passwordHash && matched.passwordHash.includes(btoa(password).slice(0, 8))) {
-      isValidPass = true;
-      const upgradedHash = await hashPasswordPBKDF2(password);
-      setUsers(prev => prev.map(u => (u.id === matched.id ? { ...u, passwordHash: upgradedHash } : u)));
     }
 
     if (!isValidPass) {
@@ -963,8 +983,6 @@ export const AppProvider = ({ children }) => {
     let currentValid = false;
     if (currentUser.passwordHash?.startsWith('pbkdf2_sha256$')) {
       currentValid = await verifyPasswordPBKDF2(currentPassword, currentUser.passwordHash);
-    } else if (currentPassword === '123456' && currentUser.passwordHash?.startsWith('hash_sha256_')) {
-      currentValid = true;
     }
 
     if (!currentValid) {
@@ -977,86 +995,127 @@ export const AppProvider = ({ children }) => {
     return { success: true };
   };
 
-  // --- TEK HESAP: ÇIKIŞ YAP (Oturumu Kapat & Beta Kapısını Kilitle) ---
+  // --- TEK HESAP: ÇIKIŞ YAP ---
   const logoutUser = () => {
+    api.logout();
     setCurrentUserId(null);
     setIsBetaUnlocked(false);
     localStorage.removeItem('kk_current_user_id');
     localStorage.removeItem('kk_beta_unlocked');
     localStorage.removeItem('kk_beta_code');
-    showToast('Oturum kapatıldı. Kapalı Beta kapısına dönüldü.', '🔒');
+    showToast('Oturum güvenle kapatıldı.', '🔒');
   };
 
-  // --- KAYIT SİSTEMİ (18+ YAŞ & DAVET KODU İLE ZORUNLU KAYIT) ---
-  const registerUser = async ({ firstName, lastName, age, email, password, inviteCode }) => {
+  // --- KAYIT SİSTEMİ (18+ YAŞ, GÜÇLÜ PAROLA & OPSİYONEL BETA KAPISI) ---
+  const registerUser = async ({
+    firstName,
+    lastName,
+    username: requestedUsername,
+    age,
+    email,
+    password,
+    favoriteGenre = 'Roman',
+    readingGoal = 24,
+    bio = '',
+    inviteCode = ''
+  }) => {
     const numAge = parseInt(age, 10);
-    
+
     // 1. 18 yaş kontrolü
     if (isNaN(numAge) || numAge < 18) {
-      return { 
-        success: false, 
-        error: 'Platform kuralları gereği Kapalı Beta\'ya yalnızca 18 yaş ve üzeri okurlar katılabilir.' 
+      return {
+        success: false,
+        error: 'Platform kuralları gereği yalnızca 18 yaş ve üzeri okurlar kayıt olabilir.'
       };
     }
 
-    // 2. Kapalı Beta Davet Kodu Doğrulaması (Kayıtsız giriş kesinlikle yasak)
-    const codeClean = (inviteCode || '').trim().toUpperCase();
-    if (!codeClean) {
+    // 2. Parola gücü kontrolü
+    const strength = evaluatePasswordStrength(password || '');
+    if (!password || password.length < 6 || !strength.isAcceptable) {
       return {
         success: false,
-        error: 'Kapalı Beta testine katılabilmek için geçerli bir Davet Kodu girmelisiniz.'
+        error: 'Güvenlik için şifreniz en az 6 karakter olmalı ve harf + rakam/sembol içermelidir.'
       };
     }
-    const validCodes = ['BETA-KITAP-2026', 'KK-FOUNDER-BETA'];
-    if (!validCodes.includes(codeClean)) {
-      try {
-        const verifyRes = await api.verifyBetaCode(codeClean, email.trim());
-        if (!verifyRes.success) {
-          return {
-            success: false,
-            error: verifyRes.error || 'Geçersiz veya süresi dolmuş Beta Davet Kodu.'
-          };
-        }
-      } catch {
+
+    // 3. Kısıtlı Kapalı Beta modu açıksa davet kodu doğrula
+    const codeClean = (inviteCode || '').trim().toUpperCase();
+    if (betaStatus?.restrictedMode) {
+      if (!codeClean) {
         return {
           success: false,
-          error: 'Geçersiz Beta Davet Kodu.'
+          error: 'Kapalı Beta modu aktif olduğu için geçerli bir Davet Kodu girmelisiniz.'
         };
+      }
+      if (getRuntimeApiBase()) {
+        try {
+          const verifyRes = await api.verifyBetaCode(codeClean, email.trim());
+          if (!verifyRes.success) {
+            return {
+              success: false,
+              error: verifyRes.error || 'Geçersiz veya süresi dolmuş Beta Davet Kodu.'
+            };
+          }
+        } catch {
+          return {
+            success: false,
+            error: 'Davet kodu doğrulanamadı.'
+          };
+        }
       }
     }
 
-    // 3. Benzersiz e-posta kontrolü
-    const emailNormalized = email.trim().toLowerCase();
+    // 4. Benzersiz e-posta ve kullanıcı adı kontrolü
+    const emailNormalized = sanitizeText(email, 160).toLowerCase();
     const existing = users.find(u => u.email.toLowerCase() === emailNormalized);
     if (existing) {
-      return { 
-        success: false, 
-        error: 'Bu e-posta adresi ile kayıtlı bir hesap zaten bulunmaktadır. Lütfen Giriş Yap sekmesini kullanınız.' 
+      return {
+        success: false,
+        error: 'Bu e-posta adresi ile kayıtlı bir hesap zaten bulunmaktadır. Lütfen Giriş Yap sekmesini kullanınız.'
       };
     }
 
-    // 4. Backend'e kaydet
-    try {
-      await api.register({
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        age: numAge,
-        email: emailNormalized,
-        password,
-        inviteCode: codeClean
-      });
-    } catch (e) {
-      console.warn('Backend register sync warning', e);
+    const cleanFirst = sanitizeText(firstName, 40);
+    const cleanLast = sanitizeText(lastName, 40);
+    const baseUsername = requestedUsername
+      ? sanitizeText(requestedUsername, 30).toLowerCase().replace(/[^a-z0-9_]/g, '')
+      : `${cleanFirst.toLowerCase().replace(/[^a-z0-9]/g, '')}${Math.floor(100 + Math.random() * 900)}`;
+    const finalUsername = baseUsername.length >= 3 ? baseUsername : `okur${Math.floor(1000 + Math.random() * 9000)}`;
+
+    if (users.some(u => (u.username || '').toLowerCase() === finalUsername)) {
+      return {
+        success: false,
+        error: 'Bu kullanıcı adı zaten alınmış. Lütfen farklı bir kullanıcı adı seçin.'
+      };
+    }
+
+    // 5. Backend varsa sunucuya kaydet
+    if (getRuntimeApiBase()) {
+      try {
+        const apiReg = await api.register({
+          firstName: cleanFirst,
+          lastName: cleanLast,
+          age: numAge,
+          email: emailNormalized,
+          password,
+          inviteCode: codeClean || undefined
+        });
+        if (apiReg && apiReg.success === false && apiReg.error) {
+          return { success: false, error: apiReg.error };
+        }
+      } catch (e) {
+        console.warn('Backend register sync warning', e);
+      }
     }
 
     const passwordHash = await hashPasswordPBKDF2(password);
-    const cleanFirst = sanitizeText(firstName, 40);
-    const cleanLast = sanitizeText(lastName, 40);
-    const username = `${cleanFirst.toLowerCase().replace(/[^a-z0-9]/g, '')}${Math.floor(100 + Math.random() * 900)}`;
+    const cleanBio = sanitizeText(bio, 180) || 'Kenar okuma topluluğu üyesi.';
+    const cleanGenre = sanitizeText(favoriteGenre, 40) || 'Roman';
+    const goalNum = Math.min(365, Math.max(1, parseInt(readingGoal, 10) || 24));
 
     const newUser = {
       id: generateSecureId('user', 6),
-      username,
+      username: finalUsername,
       firstName: cleanFirst,
       lastName: cleanLast,
       fullName: `${cleanFirst} ${cleanLast}`,
@@ -1068,15 +1127,15 @@ export const AppProvider = ({ children }) => {
       roomCredit: 0,
       status: 'active',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80',
-      bio: 'Kitap Kulübü Kapalı Beta Okuru.',
-      joinedDate: 'Eylül 2026',
-      readingGoal: 20,
+      bio: cleanBio,
+      joinedDate: new Date().toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }),
+      readingGoal: goalNum,
       streak: 1,
       totalReadingSeconds: 0,
       todayReadingSeconds: 0,
       todayGoalMinutes: 30,
       favoriteBookId: null,
-      favoriteGenre: 'Genel Edebiyat',
+      favoriteGenre: cleanGenre,
       profileTheme: 'dark',
       privacySettings: {
         isPublic: true,
@@ -1095,9 +1154,9 @@ export const AppProvider = ({ children }) => {
     setIsBetaUnlocked(true);
     localStorage.setItem('kk_current_user_id', newUser.id);
     localStorage.setItem('kk_beta_unlocked', 'true');
-    localStorage.setItem('kk_beta_code', codeClean);
+    if (codeClean) localStorage.setItem('kk_beta_code', codeClean);
     setIsRegisterOpen(false);
-    showToast(`🎉 Hoş geldiniz, ${newUser.fullName}! Beta hesabınız oluşturuldu.`, '✨');
+    showToast(`🎉 Hoş geldiniz, ${newUser.fullName}! Hesabınız oluşturuldu.`, '✨');
     return { success: true, user: newUser };
   };
 

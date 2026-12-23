@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '../common/Modal';
 import { Crown, KeyRound, Mail, User, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { api } from '../../services/api';
+import { api, getRuntimeApiBase } from '../../services/api';
+import { hashPasswordPBKDF2, evaluatePasswordStrength, sanitizeText } from '../../services/securityService';
 
 export const FounderSettingsModal = ({ isOpen, onClose }) => {
   const { currentUser, setUsers, showToast, isFounder } = useApp();
@@ -26,40 +27,71 @@ export const FounderSettingsModal = ({ isOpen, onClose }) => {
     setError('');
     setSuccess('');
 
-    if (!fullName.trim() || !email.trim()) {
-      setError('İsim ve e-posta alanları zorunludur.');
+    if (!isFounder()) {
+      setError('Bu işlem yalnızca Kurucu yetkisi ile yapılabilir.');
       return;
+    }
+
+    const cleanName = sanitizeText(fullName, 80);
+    const cleanEmail = sanitizeText(email, 160).toLowerCase();
+
+    if (!cleanName || !cleanEmail || !cleanEmail.includes('@')) {
+      setError('Geçerli bir isim ve e-posta adresi zorunludur.');
+      return;
+    }
+
+    if (password.trim()) {
+      const strength = evaluatePasswordStrength(password.trim());
+      if (!strength.isAcceptable) {
+        setError('Şifre en az 6 karakter olmalı ve harf + rakam/sembol içermelidir.');
+        return;
+      }
     }
 
     setLoading(true);
     try {
-      const res = await api.updateFounderProfile({
-        fullName: fullName.trim(),
-        email: email.trim().toLowerCase(),
-        password: password.trim() ? password.trim() : undefined
-      });
-
-      if (res.success) {
-        // App context users listesini de güncelle
-        setUsers(prev => prev.map(u => u.id === currentUser.id ? {
-          ...u,
-          fullName: fullName.trim(),
-          firstName: fullName.trim().split(' ')[0],
-          lastName: fullName.trim().split(' ').slice(1).join(' ') || 'Kurucu',
-          email: email.trim().toLowerCase()
-        } : u));
-
-        setSuccess('Kurucu hesap bilgileri başarıyla güncellendi!');
-        showToast('Kurucu hesabı güncellendi', '👑');
-        setPassword('');
-        setTimeout(() => {
-          onClose();
-        }, 1200);
-      } else {
-        setError(res.error || 'Güncelleme başarısız oldu.');
+      const hasBackend = Boolean(getRuntimeApiBase());
+      if (hasBackend) {
+        const res = await api.updateFounderProfile({
+          fullName: cleanName,
+          email: cleanEmail,
+          password: password.trim() ? password.trim() : undefined
+        });
+        if (!res.success) {
+          setError(res.error || 'Sunucu güncellemesi başarısız oldu.');
+          setLoading(false);
+          return;
+        }
       }
+
+      const nextHash = password.trim() ? await hashPasswordPBKDF2(password.trim()) : null;
+      const parts = cleanName.split(/\s+/);
+      const firstName = parts[0] || cleanName;
+      const lastName = parts.slice(1).join(' ') || 'Kurucu';
+
+      setUsers(prev =>
+        prev.map(u =>
+          u.id === currentUser.id
+            ? {
+                ...u,
+                fullName: cleanName,
+                firstName,
+                lastName,
+                email: cleanEmail,
+                ...(nextHash ? { passwordHash: nextHash } : {})
+              }
+            : u
+        )
+      );
+
+      setSuccess('Kurucu hesap bilgileri güvenli özetle güncellendi!');
+      showToast('Kurucu hesabı güncellendi', '👑');
+      setPassword('');
+      setTimeout(() => {
+        onClose();
+      }, 1000);
     } catch {
-      setError('Sunucu ile bağlantı kurulamadı.');
+      setError('Bilgiler güncellenirken bir hata oluştu.');
     } finally {
       setLoading(false);
     }

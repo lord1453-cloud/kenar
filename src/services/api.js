@@ -76,7 +76,7 @@ export const api = {
         environment: 'beta',
         appVersion: '0.1.0-beta',
         buildNumber: 1,
-        restrictedMode: true
+        restrictedMode: false
       };
     }
   },

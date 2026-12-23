@@ -1,10 +1,68 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { hashPasswordScrypt } from '../utils/password.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DB_PATH = path.join(__dirname, 'store.json');
+const DB_PATH = process.env.KENAR_DB_PATH
+  ? path.resolve(process.env.KENAR_DB_PATH)
+  : path.join(__dirname, 'store.json');
+
+function sanitizeSeedUsers(users = []) {
+  return users.map(u => {
+    const hash = u?.passwordHash;
+    if (typeof hash === 'string' && hash.startsWith('scrypt$')) {
+      return u;
+    }
+    return { ...u, passwordHash: 'locked_seed_account' };
+  });
+}
+
+function applyFounderEnvConfig(data) {
+  const founderEmail = process.env.FOUNDER_EMAIL ? process.env.FOUNDER_EMAIL.trim().toLowerCase() : '';
+  const founderPassword = process.env.FOUNDER_PASSWORD ? process.env.FOUNDER_PASSWORD.trim() : '';
+  const founderName = process.env.FOUNDER_NAME ? process.env.FOUNDER_NAME.trim() : '';
+  if (!founderPassword || founderPassword.length < 6) return;
+
+  const scryptHash = hashPasswordScrypt(founderPassword);
+  const users = data.users || [];
+  const idx = users.findIndex(u => u.role === 'founder');
+  if (idx !== -1) {
+    const existing = users[idx];
+    const parts = founderName ? founderName.split(/\s+/) : null;
+    users[idx] = {
+      ...existing,
+      ...(founderEmail ? { email: founderEmail } : {}),
+      ...(founderName
+        ? {
+            fullName: founderName,
+            firstName: parts[0] || founderName,
+            lastName: parts.slice(1).join(' ') || 'Kurucu'
+          }
+        : {}),
+      passwordHash: scryptHash
+    };
+  } else {
+    const displayName = founderName || 'Kenar Kurucusu';
+    const parts = displayName.split(/\s+/);
+    users.unshift({
+      id: 'user-1',
+      username: 'kurucu',
+      firstName: parts[0] || 'Kenar',
+      lastName: parts.slice(1).join(' ') || 'Kurucusu',
+      fullName: displayName,
+      age: 28,
+      email: founderEmail || 'kurucu@kitapkulubu.com',
+      passwordHash: scryptHash,
+      role: 'founder',
+      isStarUser: true,
+      roomCredit: 99,
+      status: 'active'
+    });
+  }
+  data.users = users;
+}
 
 // İlk verileri `src/data/initialData.js` dosyasından okuyarak başlat
 async function loadInitialSeed() {
@@ -13,7 +71,7 @@ async function loadInitialSeed() {
     const fileUrl = 'file:///' + initialDataPath.replace(/\\/g, '/');
     const mod = await import(fileUrl);
     return {
-      users: mod.INITIAL_USERS || [],
+      users: sanitizeSeedUsers(mod.INITIAL_USERS || []),
       books: mod.INITIAL_BOOKS || [],
       userBooks: mod.INITIAL_USER_BOOKS || [],
       readingSessions: mod.INITIAL_READING_SESSIONS || [],
@@ -26,42 +84,16 @@ async function loadInitialSeed() {
       monthlyUserStats: mod.INITIAL_MONTHLY_USER_STATS || [],
       moderationLogs: mod.INITIAL_MODERATION_LOGS || [],
       adminLogs: mod.INITIAL_ADMIN_LOGS || [],
-      // Özel Beta Test Altyapısı Verileri
       betaSettings: {
-        environment: 'beta', // 'development' | 'beta' | 'production'
+        environment: 'beta',
         appVersion: '0.1.0-beta',
         buildNumber: 1,
-        restrictedMode: true, // Tek kişiye / belirlenen listeye özel kısıtlama açık
-        designatedTesterEmail: 'beta@kitapkulubu.com', // Tek kişiye özel ilk testçi hesabı
+        restrictedMode: process.env.BETA_RESTRICTED === 'true',
+        designatedTesterEmail: process.env.BETA_TESTER_EMAIL || 'beta@kitapkulubu.com',
         activeInviteCodes: ['BETA-KITAP-2026', 'KK-FOUNDER-BETA']
       },
-      betaTesters: [
-        {
-          id: 'bt-1',
-          email: 'beta@kitapkulubu.com',
-          name: 'Özel Beta Testçi',
-          device: 'iOS & Android',
-          status: 'active',
-          invitedAt: '2026-09-04T20:00:00.000Z',
-          inviteCode: 'BETA-KITAP-2026',
-          platform: 'ios'
-        }
-      ],
-      betaFeedbacks: [
-        {
-          id: 'fb-sample-1',
-          userId: 'user-1',
-          userName: 'Kitap Kulübü Kurucusu',
-          platform: 'ios',
-          appVersion: '0.1.0-beta',
-          buildNumber: 1,
-          screen: 'Canlı Okuma',
-          description: 'Sayaç duraklatıldığında arka plan rengi hafif sepia tonunda yumuşak geçiş yapıyor, çok iyi.',
-          screenshotUrl: null,
-          status: 'inceleniyor', // 'yeni' | 'inceleniyor' | 'cozuldu'
-          createdAt: new Date().toISOString()
-        }
-      ],
+      betaTesters: [],
+      betaFeedbacks: [],
       platformLogs: []
     };
   } catch (err) {
@@ -84,8 +116,8 @@ async function loadInitialSeed() {
         environment: 'beta',
         appVersion: '0.1.0-beta',
         buildNumber: 1,
-        restrictedMode: true,
-        designatedTesterEmail: 'beta@kitapkulubu.com',
+        restrictedMode: process.env.BETA_RESTRICTED === 'true',
+        designatedTesterEmail: process.env.BETA_TESTER_EMAIL || 'beta@kitapkulubu.com',
         activeInviteCodes: ['BETA-KITAP-2026']
       },
       betaTesters: [],
@@ -105,7 +137,7 @@ class Database {
       try {
         const raw = fs.readFileSync(DB_PATH, 'utf-8');
         this.data = JSON.parse(raw);
-        // Eksik alanları tamamla
+        this.data.users = sanitizeSeedUsers(this.data.users || []);
         if (!this.data.betaFeedbacks) this.data.betaFeedbacks = [];
         if (!this.data.betaTesters) this.data.betaTesters = [];
         if (!this.data.betaSettings) {
@@ -113,33 +145,36 @@ class Database {
             environment: 'beta',
             appVersion: '0.1.0-beta',
             buildNumber: 1,
-            restrictedMode: true,
-            designatedTesterEmail: 'beta@kitapkulubu.com',
+            restrictedMode: process.env.BETA_RESTRICTED === 'true',
+            designatedTesterEmail: process.env.BETA_TESTER_EMAIL || 'beta@kitapkulubu.com',
             activeInviteCodes: ['BETA-KITAP-2026']
           };
         }
         if (!this.data.platformLogs) this.data.platformLogs = [];
-        console.log('✓ Mevcut veritabanı (store.json) yüklendi.');
+        applyFounderEnvConfig(this.data);
+        this.persist();
+        console.log('✓ Mevcut veritabanı yüklendi ve parola güvenliği doğrulandı.');
         return;
       } catch (e) {
-        console.error('store.json bozuk, yeniden oluşturuluyor:', e.message);
+        console.error('Veritabanı bozuk, yeniden oluşturuluyor:', e.message);
       }
     }
 
     this.data = await loadInitialSeed();
+    applyFounderEnvConfig(this.data);
     this.persist();
-    console.log('✓ Yeni veritabanı initialData ile başlatıldı.');
+    console.log('✓ Yeni veritabanı initialData ile güvenli olarak başlatıldı.');
   }
 
   persist() {
     try {
+      fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
       fs.writeFileSync(DB_PATH, JSON.stringify(this.data, null, 2), 'utf-8');
     } catch (e) {
       console.error('Veritabanı diske yazılamadı:', e);
     }
   }
 
-  // Genel veri erişimcileri
   get(collection) {
     return this.data[collection] || [];
   }
@@ -176,7 +211,6 @@ class Database {
     this.persist();
   }
 
-  // Beta Ayarları
   getBetaSettings() {
     return this.data.betaSettings;
   }
@@ -187,16 +221,14 @@ class Database {
     return this.data.betaSettings;
   }
 
-  // Platform loglama
-  logPlatformAccess(userId, platform, path) {
+  logPlatformAccess(userId, platform, pathName) {
     if (!this.data.platformLogs) this.data.platformLogs = [];
     this.data.platformLogs.unshift({
       userId,
       platform: platform || 'unknown',
-      path,
+      path: pathName,
       timestamp: new Date().toISOString()
     });
-    // Son 500 logu tut
     if (this.data.platformLogs.length > 500) {
       this.data.platformLogs = this.data.platformLogs.slice(0, 500);
     }
