@@ -10,6 +10,7 @@ import {
   Radio 
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const FriendsView = () => {
   const { 
@@ -29,16 +30,16 @@ export const FriendsView = () => {
   const [activeTab, setActiveTabLocal] = useState('list'); // 'list' | 'requests' | 'search'
   const [searchQuery, setSearchQuery] = useState('');
 
-  const myFriends = (currentUser.friends || []).map(id => users.find(u => u.id === id)).filter(Boolean);
+  const myFriends = (currentUser?.friends || []).map(id => users.find(u => u.id === id)).filter(Boolean);
 
   const incomingRequests = friendRequests.filter(
-    r => r.toUserId === currentUser.id && r.status === 'pending'
+    r => r.toUserId === currentUser?.id && r.status === 'pending'
   ).map(r => ({
     ...r,
     user: users.find(u => u.id === r.fromUserId)
   })).filter(r => Boolean(r.user));
 
-  const allOtherUsers = (users || []).filter(u => u.id !== currentUser.id);
+  const allOtherUsers = (users || []).filter(u => u.id !== currentUser?.id);
   const searchResults = searchQuery.trim()
     ? allOtherUsers.filter(u => 
         (u.fullName || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
@@ -76,7 +77,7 @@ export const FriendsView = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: 1, minWidth: '240px' }}>
             <span style={{ fontSize: '1.3rem' }}>🔒</span>
             <div style={{ fontSize: '0.85rem', color: 'var(--text-main)', lineHeight: 1.45 }}>
-              <strong style={{ color: '#007AFF' }}>Özel Mesajlaşma Bulunmaz:</strong> Luku'da dikkat dağıtan birebir DM mesajlaşması kapalıdır. Edebi sohbetler ve kitap değerlendirmeleri yalnızca <strong>Kitap Odaları</strong> içinde toplulukla paylaşılır.
+              <strong style={{ color: '#007AFF' }}>Özel Mesajlaşma Bulunmaz:</strong> Kenar&apos;da dikkat dağıtan birebir DM mesajlaşması kapalıdır. Edebi sohbetler ve kitap değerlendirmeleri yalnızca <strong>Kitap Odaları</strong> içinde toplulukla paylaşılır.
             </div>
           </div>
           <button
@@ -141,7 +142,7 @@ export const FriendsView = () => {
                       onClick={() => { setViewingUserId(friend.id); setActiveTab('profile'); }}
                     >
                       <img 
-                        src={friend.avatar} 
+                        src={getUserAvatar(friend)} 
                         alt={friend.fullName}
                         style={{ width: '44px', height: '44px', borderRadius: '50%', objectFit: 'cover' }}
                       />
@@ -213,7 +214,7 @@ export const FriendsView = () => {
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                     <img 
-                      src={req.user.avatar} 
+                      src={getUserAvatar(req.user)} 
                       alt={req.user.fullName}
                       style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover' }}
                     />
@@ -272,9 +273,9 @@ export const FriendsView = () => {
 
               {searchResults.length > 0 ? (
                 searchResults.map(user => {
-                  const isFriend = (currentUser.friends || []).includes(user.id);
+                  const isFriend = (currentUser?.friends || []).includes(user.id);
                   const isPending = friendRequests.some(
-                    r => r.fromUserId === currentUser.id && r.toUserId === user.id && r.status === 'pending'
+                    r => r.fromUserId === currentUser?.id && r.toUserId === user.id && r.status === 'pending'
                   );
 
                   return (
@@ -297,7 +298,7 @@ export const FriendsView = () => {
                         title="Profili Görüntüle"
                       >
                         <img 
-                          src={user.avatar} 
+                          src={getUserAvatar(user)} 
                           alt={user.fullName}
                           style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover', border: '1px solid var(--border-subtle)' }}
                         />

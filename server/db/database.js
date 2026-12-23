@@ -10,12 +10,9 @@ const DB_PATH = process.env.KENAR_DB_PATH
   : path.join(__dirname, 'store.json');
 
 function sanitizeSeedUsers(users = []) {
-  return users.map(u => {
+  return users.filter(u => {
     const hash = u?.passwordHash;
-    if (typeof hash === 'string' && hash.startsWith('scrypt$')) {
-      return u;
-    }
-    return { ...u, passwordHash: 'locked_seed_account' };
+    return typeof hash === 'string' && hash.startsWith('scrypt$');
   });
 }
 
@@ -58,7 +55,24 @@ function applyFounderEnvConfig(data) {
       role: 'founder',
       isStarUser: true,
       roomCredit: 99,
-      status: 'active'
+      status: 'active',
+      avatar: '',
+      bio: '',
+      motto: '',
+      joinedDate: new Date().toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }),
+      readingGoal: 30,
+      streak: 0,
+      totalReadingSeconds: 0,
+      todayReadingSeconds: 0,
+      todayGoalMinutes: 30,
+      favoriteBookId: null,
+      favoriteGenre: 'Roman',
+      profileTheme: 'dark',
+      privacySettings: { isPublic: true, showReadingTime: true, showBooks: true, showActivityStatus: true },
+      weeklyStreak: [],
+      friends: [],
+      followers: [],
+      following: []
     });
   }
   data.users = users;

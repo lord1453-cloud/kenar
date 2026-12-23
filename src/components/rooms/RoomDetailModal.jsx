@@ -13,6 +13,7 @@ import {
 import { Modal } from '../common/Modal';
 import { RoomChat } from './RoomChat';
 import { PostCard } from '../feed/PostCard';
+import { getUserAvatar } from '../../utils/avatarUtils';
 import { useApp } from '../../context/AppContext';
 
 export const RoomDetailModal = () => {
@@ -202,7 +203,7 @@ export const RoomDetailModal = () => {
                     style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer' }}
                     onClick={() => handleMemberClick(m.id)}
                   >
-                    <img src={m.avatar} alt={m.fullName} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
+                    <img src={getUserAvatar(m)} alt={m.fullName} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
                     <div>
                       <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>
                         {m.fullName} {m.id === room.adminId && <span style={{ color: 'var(--color-primary)', fontSize: '0.75rem' }}>(Kurucu)</span>}

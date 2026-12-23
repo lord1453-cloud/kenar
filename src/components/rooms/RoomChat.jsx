@@ -9,6 +9,7 @@ import {
   Check 
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const RoomChat = ({ roomId }) => {
   const { 
@@ -93,7 +94,7 @@ export const RoomChat = ({ roomId }) => {
             const sender = users.find(u => u.id === msg.userId) || {
               fullName: 'Okur',
               username: 'okur',
-              avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&h=100&q=80'
+              avatar: ''
             };
             const isMe = msg.userId === currentUser.id;
             const isRevealed = !!spoilerRevealed[msg.id];
@@ -101,7 +102,7 @@ export const RoomChat = ({ roomId }) => {
             return (
               <div key={msg.id} className={`chat-message-row ${isMe ? 'is-me' : ''}`}>
                 <img
-                  src={sender.avatar}
+                  src={getUserAvatar(sender)}
                   alt={sender.fullName}
                   className="chat-user-avatar"
                   onClick={() => handleUserClick(sender.id)}
@@ -204,7 +205,7 @@ export const RoomChat = ({ roomId }) => {
               style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 8px', borderRadius: '4px', cursor: 'pointer' }}
               className="hover-subtle"
             >
-              <img src={u.avatar} alt="" style={{ width: '22px', height: '22px', borderRadius: '50%' }} />
+              <img src={getUserAvatar(u)} alt="" style={{ width: '22px', height: '22px', borderRadius: '50%' }} />
               <span style={{ fontSize: '0.82rem', fontWeight: 600 }}>{u.fullName}</span>
               <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>@{u.username}</span>
             </div>

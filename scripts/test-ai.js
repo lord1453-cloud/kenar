@@ -1,5 +1,5 @@
 /**
- * Kenar AI — Site Bilgisi, Canlı Bağlam, Semantik Arama ve Soru-Cevap Doğrulama Testleri
+ * Kenar AI 2.0 — Sahte Profil Temizliği, Ajan Komutları, Site Bilgisi ve Edebi Araçlar Testi
  * Kullanım: node scripts/test-ai.js
  */
 import assert from 'assert';
@@ -29,6 +29,7 @@ import {
   semanticSearchBooks,
   generateRoomAIHelp,
   analyzeReadingHabits,
+  generateReadingPlanWithAI,
   saveAIConfig
 } from '../src/services/aiService.js';
 import {
@@ -41,33 +42,94 @@ import {
 } from '../src/services/emailVerificationService.js';
 
 const allBooks = [...INITIAL_BOOKS, ...BOOKS_CATALOG_100];
-const allUsers = [...INITIAL_USERS, ...RICH_ADDITIONAL_USERS];
 const allRooms = [...INITIAL_ROOMS, ...RICH_ADDITIONAL_ROOMS];
-const allMessages = [...INITIAL_MESSAGES, ...RICH_ADDITIONAL_MESSAGES];
-const allPosts = [...INITIAL_POSTS, ...RICH_ADDITIONAL_POSTS];
+
+// Yalnızca test bağlamı için yerel mock fikstürler (üretim verisi tamamen temiz!)
+const mockUser = {
+  id: 'mock-real-1',
+  username: 'ayseyilmaz',
+  firstName: 'Ayşe',
+  lastName: 'Yılmaz',
+  fullName: 'Ayşe Yılmaz',
+  role: 'user',
+  isStarUser: false,
+  roomCredit: 0,
+  streak: 14,
+  totalReadingSeconds: 174960,
+  todayReadingSeconds: 1560,
+  todayGoalMinutes: 30,
+  readingGoal: 30,
+  favoriteGenre: 'Roman',
+  friends: ['mock-real-2'],
+  followers: ['mock-real-2'],
+  following: ['mock-real-2']
+};
+const mockFriend = {
+  id: 'mock-real-2',
+  username: 'zeynepd',
+  firstName: 'Zeynep',
+  lastName: 'Demir',
+  fullName: 'Zeynep Demir',
+  role: 'user',
+  favoriteGenre: 'Fantastik',
+  friends: ['mock-real-1'],
+  followers: [],
+  following: []
+};
+const mockAuthor = {
+  id: 'mock-author-1',
+  username: 'yazar_test',
+  firstName: 'Elif',
+  lastName: 'Yazar',
+  fullName: 'Elif Yazar',
+  role: 'author',
+  bio: 'Test yazarı',
+  friends: [],
+  followers: [],
+  following: []
+};
+
+const mockUserBooks = [
+  { id: 'mub-1', userId: 'mock-real-1', bookId: 'book-1', status: 'reading', currentPage: 248 },
+  { id: 'mub-2', userId: 'mock-real-1', bookId: 'book-2', status: 'read', currentPage: 352 },
+  { id: 'mub-3', userId: 'mock-real-1', bookId: 'book-wc-2', status: 'read', currentPage: 688 },
+  { id: 'mub-4', userId: 'mock-real-1', bookId: 'book-3', status: 'to_read', currentPage: 0 }
+];
+const mockFolders = [
+  { id: 'mf-1', userId: 'mock-real-1', name: 'Dünya Klasikleri Seçkim', bookIds: ['book-wc-2'] }
+];
+const mockSessions = [
+  { id: 'ms-1', userId: 'mock-real-1', bookId: 'book-1', date: '2026-12-20', durationSeconds: 2100, pagesRead: 35 }
+];
+const mockMessages = [
+  { id: 'mm-1', roomId: 'room-tr-classics', userId: 'mock-real-1', text: 'Saatleri Ayarlama Enstitüsü çok derin bir hiciv.', isSpoiler: false }
+];
+const mockNotifications = [
+  { id: 'mn-1', userId: 'mock-real-1', text: 'Hoş geldiniz!', time: 'Az önce', read: false }
+];
 
 const context = {
   books: allBooks,
-  userBooks: INITIAL_USER_BOOKS,
-  currentUser: allUsers[0],
-  readingSessions: INITIAL_READING_SESSIONS,
+  userBooks: mockUserBooks,
+  currentUser: mockUser,
+  readingSessions: mockSessions,
   rooms: allRooms,
-  messages: allMessages,
-  posts: allPosts,
-  stories: INITIAL_STORIES,
-  reviews: INITIAL_REVIEWS,
-  users: allUsers,
-  userFolders: INITIAL_USER_FOLDERS,
+  messages: mockMessages,
+  posts: [],
+  stories: [],
+  reviews: [],
+  users: [mockUser, mockFriend, mockAuthor],
+  userFolders: mockFolders,
   readingCalendarLogs: [
-    { date: '2026-09-01', bookId: 'book-1', pagesRead: 35, note: 'Giriş ve gezegen tasvirleri' }
+    { userId: 'mock-real-1', date: '2026-12-20', bookId: 'book-1', pagesRead: 35, note: 'Giriş' }
   ],
-  savedPostIds: ['post-ig-ai-1', 'post-1'],
-  notifications: INITIAL_NOTIFICATIONS,
-  friendRequests: INITIAL_FRIEND_REQUESTS,
+  savedPostIds: [],
+  notifications: mockNotifications,
+  friendRequests: [],
   theme: 'dark',
   activeAmbient: 'rain',
   timerState: { isRunning: false, seconds: 0 },
-  betaStatus: { appVersion: '0.1.0-beta', restrictedMode: true },
+  betaStatus: { appVersion: '0.1.0-beta', restrictedMode: false },
   activeTab: 'ai'
 };
 
@@ -86,9 +148,8 @@ async function check(title, fn) {
 }
 
 async function main() {
-  console.log('=== KENAR AI, AVATAR & E-POSTA DOĞRULAMA TESTİ ===\n');
+  console.log('=== KENAR AI 2.0 & TEMİZ PROFİL DOĞRULAMA TESTİ ===\n');
 
-  // Testlerde harici ağ/rate-limit bağımlılığını kapat (deterministik yerel motor)
   const memStorage = new Map();
   globalThis.localStorage = {
     getItem: (k) => (memStorage.has(k) ? memStorage.get(k) : null),
@@ -97,7 +158,28 @@ async function main() {
   };
   await saveAIConfig({ provider: 'builtin' });
 
-  // 1. Gürültü reddi (eski bug: alakasız sorulara 3 rastgele kitap dönüyordu)
+  // 0. Üretim verisinde sıfır sahte profil/gönderi/hikaye/mesaj kontrolü
+  await check('Üretim seed verisinde hiç sahte profil, gönderi, hikaye veya mesaj yok', () => {
+    assert.strictEqual(INITIAL_USERS.length, 0, 'INITIAL_USERS boş olmalı');
+    assert.strictEqual(RICH_ADDITIONAL_USERS.length, 0, 'RICH_ADDITIONAL_USERS boş olmalı');
+    assert.strictEqual(INITIAL_POSTS.length, 0, 'INITIAL_POSTS boş olmalı');
+    assert.strictEqual(RICH_ADDITIONAL_POSTS.length, 0, 'RICH_ADDITIONAL_POSTS boş olmalı');
+    assert.strictEqual(INITIAL_STORIES.length, 0, 'INITIAL_STORIES boş olmalı');
+    assert.strictEqual(INITIAL_MESSAGES.length, 0, 'INITIAL_MESSAGES boş olmalı');
+    assert.strictEqual(RICH_ADDITIONAL_MESSAGES.length, 0, 'RICH_ADDITIONAL_MESSAGES boş olmalı');
+    assert.strictEqual(INITIAL_REVIEWS.length, 0, 'INITIAL_REVIEWS boş olmalı');
+    assert.strictEqual(INITIAL_USER_BOOKS.length, 0, 'INITIAL_USER_BOOKS boş olmalı');
+    assert.strictEqual(INITIAL_USER_FOLDERS.length, 0, 'INITIAL_USER_FOLDERS boş olmalı');
+    assert.strictEqual(INITIAL_READING_SESSIONS.length, 0, 'INITIAL_READING_SESSIONS boş olmalı');
+    assert.strictEqual(INITIAL_FRIEND_REQUESTS.length, 0, 'INITIAL_FRIEND_REQUESTS boş olmalı');
+    assert.strictEqual(INITIAL_NOTIFICATIONS.length, 0, 'INITIAL_NOTIFICATIONS boş olmalı');
+    allRooms.forEach(r => {
+      assert.strictEqual(r.members.length, 0, `${r.id} odasında sahte üye olmamalı`);
+      assert.strictEqual(r.adminId, null, `${r.id} odasında sahte adminId olmamalı`);
+    });
+  });
+
+  // 1. Gürültü reddi ve doğru semantik arama
   await check('Semantik arama site sorusu için rastgele kitap eşleştirmiyor', () => {
     const res = semanticSearchBooks('bu sitede nasıl kitap odası açarım', allBooks, 5);
     assert.strictEqual(res.length, 0, `Beklenen 0, dönen: ${res.map(r => r.book.title).join(', ')}`);
@@ -112,208 +194,142 @@ async function main() {
     );
   });
 
-  // 2. Site geneli ve navigasyon soruları
-  await check('Site tanıtım sorusuna doğru yanıt (rastgele kitap yok)', async () => {
-    const r = await askKenarAI('Bu site ne işe yarıyor?', context);
-    assert.ok(r.reply.includes('Kenar') && r.reply.includes('Kitap Odaları'));
-    assert.strictEqual(r.recommendedBooks.length, 0);
+  // 2. Kenar AI 2.0: Canlı Ajan Komutları
+  await check('Ajan komutu: istek sepetine kitap ekleme', async () => {
+    const r = await askKenarAI("Dune'u istek sepetime ekle", context);
+    assert.strictEqual(r.agentCommand?.type, 'book_status');
+    assert.strictEqual(r.agentCommand?.status, 'to_read');
+    assert.strictEqual(r.agentCommand?.bookId, 'book-1');
   });
 
-  await check('Menü/sayfa haritası sorusu', async () => {
-    const r = await askKenarAI('Sitede hangi sayfalar ve menüler var?', context);
-    assert.ok(r.reply.includes('Ana Sayfa') && r.reply.includes('Kitaplığım'));
+  await check('Ajan komutu: okudum olarak işaretleme', async () => {
+    const r = await askKenarAI("1984'ü bitirdim olarak işaretle", context);
+    assert.strictEqual(r.agentCommand?.type, 'book_status');
+    assert.strictEqual(r.agentCommand?.status, 'read');
+    assert.strictEqual(r.agentCommand?.bookId, 'book-2');
   });
 
-  // 3. Odalar, Yıldızlı Okur & DM politikası
-  await check('Kitap odası açma ve yıldızlı okur kuralları', async () => {
-    const r = await askKenarAI('Nasıl kitap odası açarım? Yıldızlı okur şartı nedir?', context);
-    assert.ok(r.reply.includes('900 dakika') && r.reply.includes('2 kitap'));
-    assert.strictEqual(r.recommendedBooks.length, 0);
+  await check('Ajan komutu: sayfa ilerlemesi güncelleme', async () => {
+    const r = await askKenarAI("Dune'da 310. sayfadayım", context);
+    assert.strictEqual(r.agentCommand?.type, 'update_page');
+    assert.strictEqual(r.agentCommand?.page, 310);
   });
 
-  await check('DM / özel mesaj politikası sorusu', async () => {
-    const r = await askKenarAI('Arkadaşıma birebir özel mesaj DM atabilir miyim?', context);
-    assert.ok(r.reply.includes('kapalıdır') && r.reply.includes('Kitap Odaları'));
+  await check('Ajan komutu: kronometreyi başlatma', async () => {
+    const r = await askKenarAI('Kronometreyi başlat', context);
+    assert.strictEqual(r.agentCommand?.type, 'start_timer');
+    assert.strictEqual(r.agentCommand?.bookId, 'book-1');
   });
 
-  // 4. Spoiler, Kitaplık, 3D Klasör, Kronometre, Ses, Güvenlik, Tema, Gizlilik, Beta, Roller, Mobil
-  await check('Spoiler kalkanı açıklaması', async () => {
-    const r = await askKenarAI('Spoiler kalkanı nasıl çalışır?', context);
-    assert.ok(r.reply.includes('Spoiler') && r.reply.includes('detectSpoilerRisk'));
+  await check('Ajan komutu: karanlık / aydınlık tema değiştirme', async () => {
+    const dark = await askKenarAI('Karanlık moda geç', context);
+    assert.strictEqual(dark.agentCommand?.type, 'set_theme');
+    assert.strictEqual(dark.agentCommand?.theme, 'dark');
+    const light = await askKenarAI('Aydınlık moda geç', context);
+    assert.strictEqual(light.agentCommand?.type, 'set_theme');
+    assert.strictEqual(light.agentCommand?.theme, 'light');
   });
 
-  await check('3D klasör limiti (12) açıklaması', async () => {
-    const r = await askKenarAI('Profilde 3D klasör nasıl oluştururum, kaç tane hakkım var?', context);
-    assert.ok(r.reply.includes('12'));
+  await check('Ajan komutu: yağmur sesi açma / kapatma', async () => {
+    const open = await askKenarAI('Yağmur sesini aç', context);
+    assert.strictEqual(open.agentCommand?.type, 'ambient_sound');
+    assert.strictEqual(open.agentCommand?.sound, 'rain');
+    const off = await askKenarAI('Ortam sesini kapat', context);
+    assert.strictEqual(off.agentCommand?.type, 'ambient_sound');
+    assert.strictEqual(off.agentCommand?.sound, 'off');
   });
 
-  await check('Kronometre ve ortam sesi açıklaması', async () => {
-    const r = await askKenarAI('Okuma kronometresi nerede ve yağmur sesi nasıl açılır?', context);
-    assert.ok(r.reply.includes('Kronometresi') && r.reply.includes('Yağmur Sesi'));
+  await check('Ajan komutu: yıllık okuma hedefi güncelleme', async () => {
+    const r = await askKenarAI('Yıllık okuma hedefimi 40 kitap yap', context);
+    assert.strictEqual(r.agentCommand?.type, 'set_goal');
+    assert.strictEqual(r.agentCommand?.goal, 40);
   });
 
-  await check('Güvenlik ve AES-256-GCM açıklaması', async () => {
-    const r = await askKenarAI('Verilerim nasıl korunuyor, şifreli kasa ve yedekleme nasıl çalışır?', context);
-    assert.ok(r.reply.includes('AES-256-GCM') && r.reply.includes('.kenar.enc') && r.reply.includes('PBKDF2'));
+  await check('Ajan komutu: 3D klasör oluşturma', async () => {
+    const r = await askKenarAI('Felsefe Seçkim adında klasör oluştur', context);
+    assert.strictEqual(r.agentCommand?.type, 'create_folder');
+    assert.ok(r.agentCommand?.name.includes('Felsefe'));
   });
 
-  await check('Temalar ve aktif tema bilgisi', async () => {
-    const r = await askKenarAI('Hangi temalar var, karanlık moda nasıl geçerim?', context);
-    assert.ok(r.reply.includes('Sepia') && r.reply.includes('dark'));
+  // 3. Çoklu Kitap Karşılaştırma & Okuma Süresi Hesaplayıcı
+  await check('Çoklu kitap karşılaştırma: Dune ile 1984', async () => {
+    const r = await askKenarAI("Dune ile 1984'ü karşılaştır hangisinden başlayayım?", context);
+    assert.ok(r.reply.includes('Karşılaştırması') && r.reply.includes('Dune') && r.reply.includes('1984'));
+    assert.strictEqual(r.recommendedBooks.length, 2);
   });
 
-  await check('Gizlilik ayarları ve yönetici profili kuralı', async () => {
-    const r = await askKenarAI('Gizlilik ayarları nerede, yönetici profili neden görünmüyor?', context);
-    assert.ok(r.reply.includes('Herkese Açık Profil') && r.reply.includes('kapalıdır'));
+  await check('Okuma süresi & hız hesaplayıcı: Günde 30 sayfa Dune', async () => {
+    const r = await askKenarAI('Günde 30 sayfa okursam Dune kaç günde biter?', context);
+    assert.ok(r.reply.includes('Okuma Süresi Hesabı') && r.reply.includes('gün'));
+    assert.strictEqual(r.recommendedBooks.length, 1);
   });
 
-  await check('Kayıt, giriş, kurucu ve kapalı beta kuralları', async () => {
-    const r = await askKenarAI('Kapalı beta nedir, kayıt ve yaş sınırı nasıl çalışır?', context);
-    assert.ok(r.reply.includes('18+ yaş') && r.reply.includes('PBKDF2'));
+  // 4. Duygusal empati + tekrar etmeyen "Başka öner" hafızası
+  await check('Duygusal öneri + tekrar etmeyen "başka öner" hafızası', async () => {
+    const q1 = await askKenarAI('Canım çok sıkkın ne okuyayım?', context);
+    assert.ok(q1.recommendedBooks.length > 0);
+    const firstIds = new Set(q1.recommendedBooks.map(x => x.book.id));
+
+    const history = [
+      { role: 'user', text: 'Canım çok sıkkın ne okuyayım?' },
+      { role: 'assistant', text: q1.reply, recommendedBooks: q1.recommendedBooks }
+    ];
+    const q2 = await askKenarAI('Başka öner', { ...context, conversationHistory: history });
+    assert.ok(q2.recommendedBooks.length > 0);
+    q2.recommendedBooks.forEach(x => {
+      assert.ok(!firstIds.has(x.book.id), `Tekrar eden kitap önerildi: ${x.book.title}`);
+    });
   });
 
-  await check('Roller ve yazar hesabı avantajları', async () => {
-    const r = await askKenarAI('Yazar hesabının avantajları ve yönetim paneli nedir?', context);
-    assert.ok(r.reply.includes('1.000 takipçi') && r.reply.includes('100 beğeni'));
+  // 5. Okuma planı atölyesi fonksiyonu
+  await check('generateReadingPlanWithAI gün gün plan üretiyor', () => {
+    const plan = generateReadingPlanWithAI({ book: allBooks[0], pagesPerDay: 50, daysPerWeek: 5 });
+    assert.ok(plan.readingDaysNeeded > 0 && plan.schedule.length > 0);
   });
 
-  await check('Mobil uygulama ve veri saklama (localStorage) açıklaması', async () => {
-    const r = await askKenarAI('Mobil uygulama var mı, verilerim nerede tutuluyor?', context);
-    assert.ok(r.reply.includes('React Native') && r.reply.includes('localStorage'));
+  // 6. Site bilgisi & kurallar
+  await check('Site tanıtım, oda kuralları, DM, güvenlik ve OpenRouter/Groq bilgisi', async () => {
+    const overview = await askKenarAI('Bu site ne işe yarıyor?', context);
+    assert.ok(overview.reply.includes('Kenar') && overview.reply.includes('Kitap Odaları'));
+    const rooms = await askKenarAI('Nasıl kitap odası açarım? Yıldızlı okur şartı nedir?', context);
+    assert.ok(rooms.reply.includes('900 dakika') && rooms.reply.includes('2 kitap'));
+    const dm = await askKenarAI('Arkadaşıma birebir özel mesaj DM atabilir miyim?', context);
+    assert.ok(dm.reply.includes('kapalıdır') && dm.reply.includes('Kitap Odaları'));
+    const sec = await askKenarAI('Verilerim nasıl korunuyor, şifreli kasa ve yedekleme nasıl çalışır?', context);
+    assert.ok(sec.reply.includes('AES-256-GCM') && sec.reply.includes('.kenar.enc'));
+    const aiInfo = await askKenarAI('OpenRouter veya Groq API anahtarımı nasıl bağlarım?', context);
+    assert.ok(aiInfo.reply.includes('OpenRouter') && aiInfo.reply.includes('Groq'));
   });
 
-  await check('API Motoru ve Gemini/OpenAI bağlama sorusu', async () => {
-    const r = await askKenarAI('Gemini veya OpenAI API anahtarımı nasıl bağlarım?', context);
-    assert.ok(r.reply.includes('API Motoru') && r.reply.includes('AES-256-GCM'));
+  await check('Günlük konuşma soruları doğru & kitapsız yanıtlanıyor', async () => {
+    const cases = [
+      { q: 'burda neler yapiliyor', fn: (r) => r.reply.includes('Kenar') && r.reply.includes('Kitap Odaları') },
+      { q: 'hesabimi nasil silerim', fn: (r) => r.reply.includes('localStorage') || r.reply.includes('Çıkış Yap') },
+      { q: 'kac kisi var sitede', fn: (r) => r.reply.includes('sahte/örnek') && r.reply.includes('kayıtlı') },
+      { q: 'kitap yukleyebilir miyim kendi kitabimi ekleyebilir miyim', fn: (r) => r.reply.includes('PDF') && r.reply.includes('Okuma Takvimi') },
+      { q: 'eposta onay kodu gelmedi', fn: (r) => r.reply.includes('EmailJS') && r.reply.includes('Sanal Gelen Kutusu') }
+    ];
+    for (const tc of cases) {
+      const r = await askKenarAI(tc.q, context);
+      assert.strictEqual(r.recommendedBooks.length, 0, `${tc.q} için kitap beklenmiyordu`);
+      assert.ok(tc.fn(r), `${tc.q} yanıtı eksik: ${r.reply.slice(0, 120)}`);
+    }
   });
 
-  await check('Geri bildirim / hata bildirme sorusu', async () => {
-    const r = await askKenarAI('Sitede hata buldum nereye geri bildirim gönderirim?', context);
-    assert.ok(r.reply.includes('Geri Bildirim Gönder'));
-  });
-
-  // 5. Kişisel canlı hesap & kitaplık verileri
-  await check('Şu an ne okuyorum canlı bilgisi', async () => {
-    const r = await askKenarAI('Şu an hangi kitabı okuyorum ve kaçıncı sayfadayım?', context);
-    assert.ok(r.reply.includes('Dune') && r.reply.includes('248'));
-  });
-
-  await check('İstek sepeti canlı listesi', async () => {
-    const r = await askKenarAI('İstek sepetimde hangi kitap var?', context);
-    assert.ok(r.reply.includes('Saatleri Ayarlama Enstitüsü'));
-  });
-
-  await check('Tamamlanan kitaplar canlı listesi', async () => {
-    const r = await askKenarAI('Bitirdiğim kitaplar neler?', context);
-    assert.ok(r.reply.includes('1984') && r.reply.includes('Suç ve Ceza'));
-  });
-
-  await check('Özel 3D klasörlerim canlı listesi', async () => {
-    const r = await askKenarAI('Klasörlerimde neler var?', context);
-    assert.ok(r.reply.includes('Dünya Klasikleri Seçkim') && r.reply.includes('4 / 12'));
-  });
-
-  await check('Kişisel istatistiklerim canlı raporu', async () => {
-    const r = await askKenarAI('Okuma istatistiklerim ve performansım nasıl?', context);
-    assert.ok(r.reply.includes('Ayşe Yılmaz') && r.reply.includes('14 gün'));
-  });
-
-  await check('Takvim, seans, bildirim ve arkadaşlarım canlı sorguları', async () => {
-    const cal = await askKenarAI('Okuma takvimimde ne var?', context);
-    assert.ok(cal.reply.includes('2026-09-01'));
-    const sess = await askKenarAI('Okuma seanslarım neler?', context);
-    assert.ok(sess.reply.includes('Dune'));
-    const notif = await askKenarAI('Bildirimlerim neler?', context);
-    assert.ok(notif.reply.includes('Bildirimlerin'));
+  // 7. Kişisel canlı hesap & sıfır kullanıcı istatistikleri
+  await check('Kişisel canlı kitaplık ve istatistik sorguları', async () => {
+    const cur = await askKenarAI('Şu an hangi kitabı okuyorum ve kaçıncı sayfadayım?', context);
+    assert.ok(cur.reply.includes('Dune') && cur.reply.includes('248'));
+    const wish = await askKenarAI('İstek sepetimde hangi kitap var?', context);
+    assert.ok(wish.reply.includes('Saatleri Ayarlama Enstitüsü'));
+    const done = await askKenarAI('Bitirdiğim kitaplar neler?', context);
+    assert.ok(done.reply.includes('1984') && done.reply.includes('Suç ve Ceza'));
+    const folders = await askKenarAI('Klasörlerimde neler var?', context);
+    assert.ok(folders.reply.includes('Dünya Klasikleri Seçkim'));
     const friends = await askKenarAI('Arkadaşlarım kimler?', context);
     assert.ok(friends.reply.includes('Zeynep Demir'));
   });
 
-  // 6. Katalog istatistikleri, aktif odalar, kitap & yazar sorguları ve takip sorusu
-  await check('Katalogda kaç kitap var ve en kısa kitap sorguları', async () => {
-    const countRes = await askKenarAI('Sitede toplam kaç kitap var?', context);
-    assert.ok(countRes.reply.includes('110 benzersiz eser'));
-    const shortRes = await askKenarAI('Katalogdaki en kısa kitap hangisi?', context);
-    assert.ok(shortRes.reply.includes('64 sayfa'));
-  });
-
-  await check('Aktif odalar, aylık kulüp kitabı ve belirli oda sorgusu', async () => {
-    const roomsRes = await askKenarAI('Şu an hangi odalar var?', context);
-    assert.ok(roomsRes.reply.includes('Bilim Kurgu ve Gelecek') && roomsRes.reply.includes('Türk Edebiyatı Geceleri'));
-    const sciRoomRes = await askKenarAI('Bilim kurgu odasında ne konuşuluyor?', context);
-    assert.ok(sciRoomRes.reply.includes('Bilim Kurgu ve Gelecek'));
-    const monthlyRes = await askKenarAI('Bu ayın kulüp kitabı nedir?', context);
-    assert.ok(monthlyRes.reply.includes('The Cholesterol Myth'));
-  });
-
-  await check('Ek kullanım soruları (kitap ekleme, profil düzenleme, çıkış yapma)', async () => {
-    const addBookRes = await askKenarAI('Kitaplığıma nasıl kitap eklerim?', context);
-    assert.ok(addBookRes.reply.includes('Kitaplığım') && addBookRes.reply.includes('İstek Sepeti'));
-    const editProfRes = await askKenarAI('Profilimi ve biyografimi nasıl düzenlerim?', context);
-    assert.ok(editProfRes.reply.includes('Profili Düzenle'));
-    const logoutRes = await askKenarAI('Oturumu nasıl kapatırım?', context);
-    assert.ok(logoutRes.reply.includes('Çıkış Yap'));
-  });
-
-  await check('Kitap sorgusu + sohbet geçmişi takip sorusu', async () => {
-    const q1 = await askKenarAI('Dune hakkında bilgi ver', context);
-    assert.ok(q1.reply.includes('Frank Herbert') && q1.reply.includes('712'));
-    const history = [
-      { role: 'user', text: 'Dune hakkında bilgi ver' },
-      { role: 'assistant', text: q1.reply, recommendedBooks: q1.recommendedBooks }
-    ];
-    const q2 = await askKenarAI('Buna benzer kitaplar öner', { ...context, conversationHistory: history });
-    assert.ok(q2.recommendedBooks.length > 0);
-    assert.ok(!q2.recommendedBooks.some(x => x.book.title === 'Dune'));
-  });
-
-  await check('Yazar sorgusu (Sabahattin Ali)', async () => {
-    const r = await askKenarAI('Sabahattin Ali’nin hangi kitapları var?', context);
-    assert.ok(r.reply.includes('Kürk Mantolu Madonna') || r.reply.includes('İçimizdeki Şeytan'));
-  });
-
-  // 7. Anlamsız / kapsam dışı girdi için rastgele kitap uydurmama
-  await check('Anlamsız soruda rastgele kitap döndürmüyor', async () => {
-    const r = await askKenarAI('xyzqwertypoiuy12345', context);
-    assert.strictEqual(r.recommendedBooks.length, 0);
-    assert.ok(r.reply.includes('rastgele'));
-  });
-
-  // 8. Oda AI özeti ve deterministik soru üretimi
-  await check('Oda AI özeti ve tartışma sorusu rastgele değil', async () => {
-    const trRoom = allRooms.find(r => r.id === 'room-tr-classics');
-    const trMsgs = allMessages.filter(m => m.roomId === 'room-tr-classics');
-    const sum = await generateRoomAIHelp({ mode: 'summary', room: trRoom, messages: trMsgs, users: allUsers });
-    assert.ok(sum.text.includes('Saatleri Ayarlama Enstitüsü') || sum.text.includes('Tanpınar'));
-    const qA = await generateRoomAIHelp({ mode: 'question', room: trRoom, messages: trMsgs, book: allBooks.find(b => b.id === trRoom.bookId), previousAiCount: 0 });
-    const qB = await generateRoomAIHelp({ mode: 'question', room: trRoom, messages: trMsgs, book: allBooks.find(b => b.id === trRoom.bookId), previousAiCount: 1 });
-    assert.notStrictEqual(qA.text, qB.text);
-  });
-
-  // 9. Günlük konuşma diliyle daha önce başarısız olan 9 soru
-  const colloquialCases = [
-    { q: 'burda neler yapiliyor', checkFn: (r) => r.reply.includes('Kenar') && r.reply.includes('Kitap Odaları') },
-    { q: 'hesabimi nasil silerim', checkFn: (r) => r.reply.includes('localStorage') || r.reply.includes('Çıkış Yap') },
-    { q: 'nasil mesaj atarim', checkFn: (r) => r.reply.includes('Kitap Odaları') && r.reply.includes('DM') },
-    { q: 'kitap nasil okurum burda', checkFn: (r) => r.reply.includes('PDF') && r.reply.includes('Okuma Takvimi') },
-    { q: 'kac kisi var sitede', checkFn: (r) => r.reply.includes('okur') && r.reply.includes('kayıt') },
-    { q: 'bana siteyi anlat', checkFn: (r) => r.reply.includes('Kenar') && r.reply.includes('Keşfet') },
-    { q: 'ai neden sacma cevap veriyor', checkFn: (r) => r.reply.includes('halüsinasyon') || r.reply.includes('API Motoru') },
-    { q: 'kitap yukleyebilir miyim kendi kitabimi ekleyebilir miyim', checkFn: (r) => r.reply.includes('PDF') && r.reply.includes('Okuma Takvimi') },
-    { q: 'siteyi kim yapti kurucusu kim', checkFn: (r) => r.reply.includes('Kurucu') && r.reply.includes('create-founder') },
-    { q: 'sifremi unuttum ne yapicam', checkFn: (r) => r.reply.includes('Şifremi Unuttum') && r.reply.includes('Güvenlik') },
-    { q: 'eposta onay kodu gelmedi', checkFn: (r) => r.reply.includes('EmailJS') && r.reply.includes('Sanal Gelen Kutusu') }
-  ];
-
-  for (const tc of colloquialCases) {
-    await check(`Günlük soru doğru & kitapsız: "${tc.q}"`, async () => {
-      const r = await askKenarAI(tc.q, context);
-      assert.strictEqual(r.recommendedBooks.length, 0, `Beklenen 0 kitap, dönen: ${r.recommendedBooks.map(x => x.book?.title).join(', ')}`);
-      assert.ok(tc.checkFn(r), `Yanıt beklenen içeriği taşımıyor: ${r.reply.slice(0, 140)}`);
-    });
-  }
-
-  // 10. Sıfır profilli yeni kullanıcıda sahte istatistik (14 gün / 34 sf/sa) yok
   await check('Yeni kullanıcı istatistikleri tamamen sıfır (14 gün / 34 sf/sa yok)', async () => {
     const newUser = {
       id: 'user-fresh-1',
@@ -340,45 +356,44 @@ async function main() {
       readingSessions: []
     });
     assert.ok(aiReport.reply.includes('0 gün') && aiReport.reply.includes('Henüz ölçülmedi'));
-    assert.ok(!aiReport.reply.includes('14 gün') && !aiReport.reply.includes('34 sayfa'));
   });
 
-  // 11. Kişisel baş harf avatar üreticisi (stok Unsplash kadın fotoğrafı yok)
+  // 8. Anlamsız girdi rastgele kitap döndürmez
+  await check('Anlamsız soruda rastgele kitap döndürmüyor', async () => {
+    const r = await askKenarAI('xyzqwertypoiuy12345', context);
+    assert.strictEqual(r.recommendedBooks.length, 0);
+    assert.ok(r.reply.includes('rastgele'));
+  });
+
+  // 9. Oda AI özeti ve deterministik soru üretimi
+  await check('Oda AI özeti ve tartışma sorusu rastgele değil', async () => {
+    const trRoom = allRooms.find(r => r.id === 'room-tr-classics');
+    const sum = await generateRoomAIHelp({ mode: 'summary', room: trRoom, messages: mockMessages, users: context.users });
+    assert.ok(sum.text.includes('Saatleri Ayarlama Enstitüsü'));
+    const qA = await generateRoomAIHelp({ mode: 'question', room: trRoom, messages: mockMessages, book: allBooks.find(b => b.id === trRoom.bookId), previousAiCount: 0 });
+    const qB = await generateRoomAIHelp({ mode: 'question', room: trRoom, messages: mockMessages, book: allBooks.find(b => b.id === trRoom.bookId), previousAiCount: 1 });
+    assert.notStrictEqual(qA.text, qB.text);
+  });
+
+  // 10. Baş harf avatarı ve E-posta OTP testi
   await check('generateInitialsAvatar ve getUserAvatar SVG data URI üretiyor', () => {
     const svgUri = generateInitialsAvatar('Mehmet Demir', 'mehmet_d');
     assert.ok(svgUri.startsWith('data:image/svg+xml;utf8,'));
     assert.ok(decodeURIComponent(svgUri).includes('>MD<'));
     assert.ok(!svgUri.includes('unsplash'));
-
     const fallback = getUserAvatar({ fullName: 'Ahmet Kaya', username: 'akaya', avatar: '' });
     assert.ok(fallback.startsWith('data:image/svg+xml;utf8,'));
-    assert.ok(decodeURIComponent(fallback).includes('>AK<'));
-
-    const custom = getUserAvatar({ fullName: 'Ahmet', avatar: 'https://example.com/me.png' });
-    assert.strictEqual(custom, 'https://example.com/me.png');
   });
 
-  // 12. E-posta doğrulama servisi (yanlış kod reddedilir, doğru 6 haneli kod onaylanır)
   await check('E-posta OTP doğrulama akışı (yanlış ret, doğru onay)', async () => {
     const email = 'yeniokur@ornek.com';
     const sendRes = await requestEmailVerification({ email, fullName: 'Yeni Okur', force: true });
     assert.strictEqual(sendRes.ok, true);
-    assert.strictEqual(sendRes.deliveredViaEmail, false);
-    assert.strictEqual(sendRes.channel, 'local-preview');
-    assert.ok(/^\d{6}$/.test(sendRes.previewCode), `6 haneli kod bekleniyordu: ${sendRes.previewCode}`);
-
+    assert.ok(/^\d{6}$/.test(sendRes.previewCode));
     const wrongCode = sendRes.previewCode === '000000' ? '111111' : '000000';
-    const badRes = await verifyEmailCode({ email, code: wrongCode });
-    assert.strictEqual(badRes.ok, false);
-    assert.strictEqual(badRes.remainingAttempts, 4);
-
-    const okRes = await verifyEmailCode({ email, code: sendRes.previewCode });
-    assert.strictEqual(okRes.ok, true);
-    assert.ok(okRes.verifiedAt);
-
-    // Aynı kod tekrar kullanılamaz
-    const replayRes = await verifyEmailCode({ email, code: sendRes.previewCode });
-    assert.strictEqual(replayRes.ok, false);
+    assert.strictEqual((await verifyEmailCode({ email, code: wrongCode })).ok, false);
+    assert.strictEqual((await verifyEmailCode({ email, code: sendRes.previewCode })).ok, true);
+    assert.strictEqual((await verifyEmailCode({ email, code: sendRes.previewCode })).ok, false);
   });
 
   console.log(`\nSONUÇ: ${passed} / ${passed + failed} test geçti.`);

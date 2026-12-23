@@ -14,6 +14,7 @@ import {
   Filter
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const ProfilesDirectoryView = () => {
   const { 
@@ -108,7 +109,7 @@ export const ProfilesDirectoryView = () => {
             </p>
           </div>
           <div style={{ fontSize: '0.82rem', color: 'var(--text-dim)', background: 'var(--bg-surface-elevated)', border: '1px solid var(--border-subtle)', padding: '6px 14px', borderRadius: 'var(--radius-full)' }}>
-            Toplam <strong>{(users || []).length}</strong> Kayıtlı Profil
+            Toplam <strong>{filteredUsers.length}</strong> Kayıtlı Profil
           </div>
         </div>
 
@@ -155,11 +156,20 @@ export const ProfilesDirectoryView = () => {
       </div>
 
       {/* 2. PROFİL KARTLARI IZGARASI (GRID) */}
+      {filteredUsers.length === 0 ? (
+        <div style={{ textAlign: 'center', padding: '48px 20px', background: 'var(--bg-surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-subtle)', color: 'var(--text-muted)' }}>
+          <Users size={34} style={{ opacity: 0.4, margin: '0 auto 12px' }} />
+          <p style={{ margin: 0, fontWeight: 700, color: 'var(--text-main)' }}>Bu kategoride henüz kayıtlı okur bulunmuyor.</p>
+          <p style={{ margin: '6px 0 0', fontSize: '0.86rem' }}>
+            Sahte/örnek profiller kaldırılmıştır; yalnızca gerçek kayıt olan okurlar listelenir.
+          </p>
+        </div>
+      ) : (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(320px, 1fr))', gap: '18px' }}>
         {filteredUsers.map(user => {
           const isMe = user.id === currentUser?.id;
           const isFollowing = (currentUser?.following || []).includes(user.id);
-          const userReadCount = (userBooks || []).filter(ub => ub.userId === user.id && (ub.status === 'read' || ub.status === 'completed')).length || user.readingGoal || 12;
+          const userReadCount = (userBooks || []).filter(ub => ub.userId === user.id && (ub.status === 'read' || ub.status === 'completed')).length;
 
           return (
             <div 
@@ -201,7 +211,7 @@ export const ProfilesDirectoryView = () => {
                 {/* Avatar ve Rozet Satırı */}
                 <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', marginTop: '-36px', marginBottom: '10px' }}>
                   <img 
-                    src={user.avatar} 
+                    src={getUserAvatar(user)} 
                     alt={user.fullName} 
                     style={{
                       width: '68px',
@@ -231,7 +241,7 @@ export const ProfilesDirectoryView = () => {
 
                 {/* Biyografi */}
                 <p style={{ margin: '8px 0 12px', fontSize: '0.84rem', color: 'var(--text-muted)', lineHeight: 1.45, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden', minHeight: '36px' }}>
-                  {user.bio || 'Sakin okumalar ve kenar notları.'}
+                  {user.bio || 'Henüz biyografi eklenmedi.'}
                 </p>
 
                 {/* İstatistik Çipleri */}
@@ -242,7 +252,7 @@ export const ProfilesDirectoryView = () => {
                   <span style={{ background: 'var(--bg-surface-elevated)', padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-subtle)' }}>
                     👥 <strong>{(user.followers || []).length}</strong> takipçi
                   </span>
-                  {user.streak && (
+                  {Boolean(user.streak) && (
                     <span style={{ background: 'var(--bg-surface-elevated)', padding: '3px 8px', borderRadius: '6px', border: '1px solid var(--border-subtle)', color: '#FF9500' }}>
                       🔥 <strong>{user.streak}</strong> gün
                     </span>
@@ -285,6 +295,7 @@ export const ProfilesDirectoryView = () => {
           );
         })}
       </div>
+      )}
     </div>
   );
 };

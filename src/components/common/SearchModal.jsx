@@ -4,6 +4,7 @@ import { Modal } from './Modal';
 import { useApp } from '../../context/AppContext';
 import { BookCover } from './BookCover';
 import { semanticSearchBooks } from '../../services/aiService';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const SearchModal = () => {
   const { 
@@ -11,6 +12,7 @@ export const SearchModal = () => {
     setIsSearchOpen, 
     books, 
     users, 
+    currentUser,
     rooms, 
     setSelectedBookId, 
     setSelectedRoomId, 
@@ -26,7 +28,13 @@ export const SearchModal = () => {
   const semanticBooks = cleanQ ? semanticSearchBooks(query, books, 8) : [];
   const matchingBooks = semanticBooks.length > 0 ? semanticBooks.map(s => s.book) : (cleanQ ? books.filter(b => b.title.toLowerCase().includes(cleanQ)) : []);
   const matchingAuthors = cleanQ ? books.filter(b => b.author.toLowerCase().includes(cleanQ)) : [];
-  const matchingUsers = cleanQ ? users.filter(u => u.fullName.toLowerCase().includes(cleanQ) || u.username.toLowerCase().includes(cleanQ)) : [];
+  const isViewerAdmin = currentUser?.role === 'admin' || currentUser?.role === 'founder';
+  const matchingUsers = cleanQ
+    ? users.filter(u => {
+        if (!isViewerAdmin && (u.role === 'admin' || u.role === 'founder')) return false;
+        return (u.fullName || '').toLowerCase().includes(cleanQ) || (u.username || '').toLowerCase().includes(cleanQ);
+      })
+    : [];
   const matchingRooms = cleanQ ? rooms.filter(r => (r.name || r.title || '').toLowerCase().includes(cleanQ) || (r.description || '').toLowerCase().includes(cleanQ)) : [];
 
   const handleSelectBook = (bookId) => {
@@ -128,7 +136,7 @@ export const SearchModal = () => {
                 <span className="badge badge-amber" style={{ cursor: 'pointer' }} onClick={() => setQuery('Dune')}>Dune</span>
                 <span className="badge badge-indigo" style={{ cursor: 'pointer' }} onClick={() => setQuery('Harry')}>Harry Potter</span>
                 <span className="badge badge-green" style={{ cursor: 'pointer' }} onClick={() => setQuery('Fantastik')}>Fantastik</span>
-                <span className="badge badge-amber" style={{ cursor: 'pointer' }} onClick={() => setQuery('Zeynep')}>Zeynep Demir</span>
+                <span className="badge badge-amber" style={{ cursor: 'pointer' }} onClick={() => setQuery('Sabahattin Ali')}>Sabahattin Ali</span>
               </div>
             </div>
           )}
@@ -228,10 +236,10 @@ export const SearchModal = () => {
                       cursor: 'pointer'
                     }}
                   >
-                    <img src={u.avatar} alt={u.fullName} style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }} />
+                    <img src={getUserAvatar(u)} alt={u.fullName} style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }} />
                     <div style={{ flex: 1 }}>
                       <div style={{ fontWeight: 600, color: 'var(--text-main)' }}>{u.fullName}</div>
-                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>@{u.username} • {u.bio.slice(0, 45)}...</div>
+                      <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>@{u.username}{u.bio ? ` • ${u.bio.slice(0, 45)}` : ''}</div>
                     </div>
                     <ArrowRight size={16} color="var(--text-dim)" />
                   </div>

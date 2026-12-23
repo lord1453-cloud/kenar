@@ -232,7 +232,7 @@ export const SITE_KNOWLEDGE_TOPICS = [
       'bana siteyi anlat', 'siteyi anlat', 'luku nedir',
       'ozellikleri neler', 'ne ise yariyor', 'nasil calisiyor', 'yardim', 'rehber'
     ],
-    keywords: ['kenar', 'site', 'platform', 'ozellik', 'hakkinda', 'nedir', 'rehber', 'luku', 'yapiliyor', 'anlat'],
+    keywords: ['kenar nedir', 'site rehberi', 'neler yapiliyor', 'siteyi anlat', 'luku nedir', 'ozellikleri neler'],
     answer: (s) =>
       `**Kenar** (Kitap Kulübü), Instagram estetiğinde tasarlanmış, dikkat dağıtmayan sosyal bir **edebiyat ve okuma topluluğu** platformudur.\n\n**Sitede yapabileceklerin:**\n• **Ana Sayfa (Akış):** Kitap alıntıları, okuma fotoğrafları, AI seçkileri ve 24 saatlik **Okuma Hikayeleri** (anketli/alıntılı) paylaşabilir, gönderileri beğenip kaydedebilirsin.\n• **Keşfet & Kitap Ara:** Şu anda katalogda **${s.uniqueBooks.length} benzersiz eser** (${s.books.length} kayıt) yer alır; doğal dil araması ve **6 kategori klasörü** ile kitap bulabilirsin.\n• **Kitaplığım & 3D Klasörler:** Kitaplarını *Okuyorum / Okudum / Okuyacağım (İstek Sepeti)* raflarında tutabilir, profilinde en fazla **12 adet Apple iOS renkli 3D klasör** ve **Okuma Takvimi** oluşturabilirsin.\n• **Kitap Odaları:** Tür ve kitap bazlı grup sohbet odalarında **Spoiler Kalkanı**, **AI Moderatör** ve isteğe bağlı **AES-256-GCM E2EE şifreleme** ile tartışabilirsin.\n• **Kronometre, Canlı Okuma & Ortam Sesleri:** Okuma süreni ölçebilir, arkadaşlarının canlı sayfalarını görebilir, yağmur/şömine/kütüphane sesi açabilirsin.\n• **Güvenlik & Temalar:** AES-256-GCM şifreli okuma kasası, \`.kenar.enc\` şifreli yedekleme ve **17+ tema** seçeneği bulunur.`,
     actions: [
@@ -544,8 +544,10 @@ export const SITE_KNOWLEDGE_TOPICS = [
       'kac okur var', 'toplulukta kac kisi'
     ],
     keywords: ['kac kisi', 'kac uye', 'kurucusu', 'kim yapti', 'kim kurdu', 'sahibi'],
-    answer: (s) =>
-      `**Topluluk & Kurucu Bilgisi:**\n\n• **Kayıtlı Kullanıcı:** Şu an görünür toplulukta **${s.visibleReaders.length} okur/yazar** (sistemde toplam **${s.users.length} kayıt**, **${s.authors.length} onaylı yazar**) ve **${s.rooms.length} kitap odası** bulunuyor.\n• **Kurucu Hesabı:** Kenar’ın kurucusu gizlilik kuralı gereği herkese açık okur rehberinde listelenmez; yalnızca ana akıştaki resmi duyurularda ve **Kurucu (Founder)** yetkili hesapta görünür. Kurucu hesabı \`npm run create-founder\` betiğiyle güvenli olarak tanımlanır.\n• **İletişim / Geri Bildirim:** Kurucuya veya yönetime öneri/hata iletmek için **Daha Fazla > Geri Bildirim Gönder** menüsünü kullanabilirsin.`,
+    answer: (s) => {
+      const otherCount = Math.max(0, s.users.length - 1);
+      return `**Topluluk & Kurucu Bilgisi:**\n\n• **Gerçek Kayıtlı Hesaplar:** Platformdaki tüm sahte/örnek profiller kalıcı olarak kaldırılmıştır. Şu anda sistemde yalnızca gerçek kayıtlı **${s.users.length} hesap** (${otherCount} diğer okur, **${s.authors.length} onaylı yazar**) ve **${s.rooms.length} kitap odası** bulunuyor.\n• **Kurucu Hesabı:** Kenar’ın kurucusu gizlilik kuralı gereği herkese açık okur rehberinde listelenmez; yalnızca **Kurucu (Founder)** yetkili hesapta ve resmi duyurularda görünür (\`npm run create-founder\` ile yapılandırılır).\n• **İletişim / Geri Bildirim:** Hata veya öneri iletmek için **Daha Fazla > Geri Bildirim Gönder** menüsünü kullanabilirsin.`;
+    },
     actions: [
       { label: 'Okur & Yazar Rehberi', tab: 'profiles' },
       { label: 'Geri Bildirim Gönder', action: 'open_feedback' }
@@ -602,23 +604,24 @@ export const SITE_KNOWLEDGE_TOPICS = [
   },
   {
     id: 'ai_studio_api',
-    title: 'Kenar AI Özellikleri ve Gemini / OpenAI / Groq API Motoru',
+    title: 'Kenar AI 2.0: Akıllı Ajan, Karşılaştırma ve API Motoru',
     phrases: [
       'kenar ai nasil calisir', 'yapay zeka nasil calisir', 'api anahtari', 'gemini bagla',
-      'openai bagla', 'groq bagla', 'api motoru', 'kitap fali nedir', 'ruh hali eslestirici', 'edebiyat quiz',
-      'rastgele cevap', 'sacma cevap', 'neden sacma', 'ai duzelt', 'ai bozuk', 'sen kimsin'
+      'openai bagla', 'groq bagla', 'openrouter bagla', 'api motoru', 'kitap fali nedir', 'ruh hali eslestirici', 'edebiyat quiz',
+      'rastgele cevap', 'sacma cevap', 'neden sacma', 'ai duzelt', 'ai bozuk', 'sen kimsin', 'neler yapabiliyorsun', 'komutlar'
     ],
-    keywords: ['kenar ai', 'api', 'gemini', 'openai', 'groq', 'model', 'kitap fali', 'quiz', 'yarisma', 'koc', 'sacma'],
+    keywords: ['kenar ai', 'api', 'gemini', 'openai', 'groq', 'openrouter', 'kitap fali', 'quiz', 'yarisma', 'sacma cevap'],
     answer: () =>
-      `**Kenar Yapay Zeka Stüdyosu & Hibrit Motor:**\n\n• **Nasıl Yanıt Verir?**\n  1. **Yerleşik Kenar Site Zekası:** Site kuralları, hesap verilerin ve katalog hakkında net/kesin eşleşme varsa anında sıfır halüsinasyonla yanıt verir (eşleşmeyen sorularda **asla rastgele kitap önermez**).\n  2. **Anahtarsız Bulut Yedeği:** Yerleşik motor bir soruyu düşük güvenle karşılaştırırsa otomatik olarak ücretsiz bulut RAG motoru devreye girer.\n  3. **Kendi API Anahtarın (\`API Motoru\`):** **Google Gemini**, **OpenAI** veya **Groq** (\`llama-3.3-70b-versatile\`) anahtarını bağlayabilirsin; anahtar tarayıcında **AES-256-GCM** ile şifrelenir.\n• **4 Sekme:** *AI Sohbet*, *Ruh Hali Eşleştirici (Kitap Falı)*, *Edebiyat Quiz & AI Koç* ve *API Motoru*.`,
+      `**Kenar AI 2.0 — Akıllı Ajan & Edebiyat Stüdyosu:**\n\n• **Canlı Site Komutları (Ajan Modu):** Sohbetten doğrudan işlem yaptırabilirsin:\n  - *"Dune'u istek sepetime ekle"* / *"1984'ü okudum olarak işaretle"*\n  - *"Dune'da 120. sayfadayım"* / *"Kronometreyi başlat"*\n  - *"Karanlık moda geç"* / *"Yağmur sesini aç"* / *"Hedefimi 40 kitap yap"*\n  - *"Felsefe Seçkim adında klasör oluştur"*\n• **Edebiyat Araçları:** Çoklu kitap karşılaştırma (*"Dune ile 1984'ü karşılaştır"*), okuma süresi hesaplayıcı (*"Günde 30 sayfayla Dune kaç günde biter?"*), tekrar etmeyen kitap önerileri, **Alıntı & Plan Atölyesi** ve çoklu sohbet geçmişi.\n• **Canlı LLM Bağlantısı (\`API Motoru\`):** **OpenRouter (ücretsiz \`:free\` modeller)**, **Groq (Llama 3.3 70B ücretsiz katman)**, **Google Gemini** veya **OpenAI** anahtarını ekleyebilirsin (AES-256-GCM şifreli saklanır).`,
     actions: [
       { label: 'Kitap Falını Dene', action: 'ai_tab_mood' },
-      { label: 'Edebiyat Quiz & Koç', action: 'ai_tab_quiz' },
+      { label: 'Alıntı & Plan Atölyesi', action: 'ai_tab_workshop' },
       { label: 'API Motorunu Aç', action: 'ai_tab_settings' }
     ],
     followUps: [
-      'Bu sitede kaç kitap var?',
-      'Şu anki okuma istatistiklerim ne?'
+      'Dune ile 1984\'ü karşılaştır',
+      'Günde 25 sayfayla Dune kaç günde biter?',
+      'Yağmur sesini aç'
     ]
   },
   {
@@ -846,15 +849,16 @@ function resolvePreviousBookFromHistory(history = [], books = []) {
 }
 
 function matchSiteKnowledgeTopics(qNorm) {
-  const tokens = qNorm.split(' ').filter(t => t.length >= 2);
   const scored = [];
 
   for (const topic of SITE_KNOWLEDGE_TOPICS) {
     let score = 0;
+    let phraseMatched = false;
 
     for (const phrase of topic.phrases) {
       const pNorm = normalizeTurkish(phrase);
       if (pNorm && qNorm.includes(pNorm)) {
+        phraseMatched = true;
         score += 35 + pNorm.split(' ').length * 6;
       }
     }
@@ -867,18 +871,329 @@ function matchSiteKnowledgeTopics(qNorm) {
       }
     }
 
-    // Tekil genel kelimelerin ("site", "nedir", "kenar") tek başına yanlış konuyu bastırmasını önle
-    if (topic.id === 'platform_overview' && tokens.length > 4 && keywordHits <= 1 && !qNorm.includes('bu site')) {
-      score = Math.max(0, score - 12);
-    }
-
-    if (score >= 14) {
+    // Tek kelimelik zayıf eşleşmelerin alakasız sohbet sorularını ele geçirmesini önle
+    if (phraseMatched || (keywordHits >= 2 && score >= 28)) {
       scored.push({ topic, score });
     }
   }
 
   scored.sort((a, b) => b.score - a.score);
   return scored;
+}
+
+function collectSeenBookIds(history = []) {
+  const seen = new Set();
+  if (!Array.isArray(history)) return seen;
+  for (const msg of history) {
+    if (Array.isArray(msg?.recommendedBooks)) {
+      for (const item of msg.recommendedBooks) {
+        const id = item?.book?.id || item?.id;
+        if (id) seen.add(id);
+      }
+    }
+  }
+  return seen;
+}
+
+/**
+ * Doğal Türkçe komutları canlı site aksiyonlarına dönüştüren Akıllı Ajan Ayrıştırıcısı
+ */
+function detectAgentCommand(rawPrompt, qNorm, snapshot, catalogEntities) {
+  const primaryBook = catalogEntities.matchedByTitle[0] || null;
+  const activeBook = snapshot.readingBooks[0]?.book || null;
+
+  // A) Tema değiştirme
+  const asksThemeChange =
+    qNorm.includes('mod') || qNorm.includes('tema') || qNorm.includes('gorunum');
+  const wantsSwitch =
+    qNorm.includes('gec') || qNorm.includes('ac') || qNorm.includes('yap') || qNorm.includes('uygula') || qNorm.includes('degistir');
+  if (asksThemeChange && wantsSwitch && !qNorm.includes('nasil') && !qNorm.includes('hangi')) {
+    const themeMap = [
+      { keys: ['karanlik', 'koyu', 'dark'], value: 'dark', label: 'Karanlık Mod' },
+      { keys: ['aydinlik', 'acik', 'light'], value: 'light', label: 'Aydınlık Mod' },
+      { keys: ['sepia', 'sepya'], value: 'sepia', label: 'Sepia Okuma Teması' },
+      { keys: ['midnight', 'gece oled', 'oled'], value: 'midnight', label: 'Midnight (OLED) Teması' },
+      { keys: ['forest', 'orman'], value: 'forest', label: 'Forest (Orman) Teması' },
+      { keys: ['ocean', 'okyanus'], value: 'ocean', label: 'Ocean (Okyanus) Teması' },
+      { keys: ['paper', 'kagit'], value: 'paper', label: 'Paper (Kağıt) Teması' },
+      { keys: ['coffee', 'kahve'], value: 'coffee', label: 'Coffee (Kahve) Teması' }
+    ];
+    for (const t of themeMap) {
+      if (t.keys.some(k => qNorm.includes(k))) {
+        return {
+          reply: `🎨 **${t.label}** hemen etkinleştirildi! Görünümü dilediğin zaman *Ayarlar & Temalar* sekmesinden de değiştirebilirsin.`,
+          recommendedBooks: [],
+          actions: [{ label: 'Ayarlar & Temalar', tab: 'settings' }],
+          agentCommand: { type: 'set_theme', theme: t.value, label: t.label },
+          executedSummary: `Tema değiştirildi: ${t.label}`,
+          followUps: ['Aydınlık moda geç', 'Yağmur sesini aç', 'Okuma raporumu göster'],
+          mode: 'kenar-agent-ai',
+          confidence: 'high'
+        };
+      }
+    }
+  }
+
+  // B) Ortam sesi aç / kapat
+  if (
+    (qNorm.includes('yagmur') || qNorm.includes('somine') || qNorm.includes('kutuphane ses') || qNorm.includes('ortam ses')) &&
+    (qNorm.includes('ac') || qNorm.includes('kapat') || qNorm.includes('baslat') || qNorm.includes('durdur')) &&
+    !qNorm.includes('nasil') &&
+    !qNorm.includes('nerede')
+  ) {
+    if (qNorm.includes('kapat') || qNorm.includes('durdur')) {
+      return {
+        reply: '🔇 Ortam sesi kapatıldı. Sessiz okumanın tadını çıkar!',
+        recommendedBooks: [],
+        actions: [{ label: 'Canlı Okuma', tab: 'live_reading' }],
+        agentCommand: { type: 'ambient_sound', sound: 'off', label: 'Ortam sesi kapatıldı' },
+        executedSummary: 'Ortam sesi kapatıldı',
+        followUps: ['Yağmur sesini aç', 'Şömine sesini aç'],
+        mode: 'kenar-agent-ai',
+        confidence: 'high'
+      };
+    }
+    const soundObj = qNorm.includes('somine')
+      ? { id: 'fire', label: 'Şömine Çıtırtısı' }
+      : qNorm.includes('kutuphane')
+      ? { id: 'night', label: 'Sakin Kütüphane' }
+      : { id: 'rain', label: 'Yağmur Sesi' };
+    return {
+      reply: `🎧 **${soundObj.label}** başlatıldı! İstersen üst bardaki hoparlör simgesinden de kontrol edebilirsin.`,
+      recommendedBooks: [],
+      actions: [{ label: 'Canlı Okuma', tab: 'live_reading' }],
+      agentCommand: { type: 'ambient_sound', sound: soundObj.id, label: soundObj.label },
+      executedSummary: `${soundObj.label} açıldı`,
+      followUps: ['Ortam sesini kapat', 'Kronometreyi başlat'],
+      mode: 'kenar-agent-ai',
+      confidence: 'high'
+    };
+  }
+
+  // C) Yıllık okuma hedefi güncelleme
+  const goalMatch = qNorm.match(/(?:yillik\s+)?(?:okuma\s+)?hedef(?:imi|im)?\s+(\d{1,3})\s*(?:kitap)?\s*(?:yap|olsun|olarak|guncelle|ayarla)/);
+  if (goalMatch) {
+    const goalNum = Math.min(365, Math.max(1, parseInt(goalMatch[1], 10)));
+    return {
+      reply: `🎯 Yıllık okuma hedefin **${goalNum} kitap** olarak güncellendi! İstatistikler ekranında ilerlemeni anlık takip edebilirsin.`,
+      recommendedBooks: [],
+      actions: [{ label: 'İstatistiklerime Git', tab: 'stats' }],
+      agentCommand: { type: 'set_goal', goal: goalNum },
+      executedSummary: `Yıllık hedef: ${goalNum} kitap`,
+      followUps: ['Okuma istatistiklerim ne?', 'Bana kitap öner'],
+      mode: 'kenar-agent-ai',
+      confidence: 'high'
+    };
+  }
+
+  // D) 3D klasör oluşturma
+  const folderMatch = rawPrompt.match(/["'“”]?([^"'“”\n]{2,36}?)["'“”]?\s+(?:ad[iı]nda|[iİ]sminde)\s+(?:bir\s+)?(?:3d\s+)?klas[oö]r[uü]?\s*(?:olu[sş]tur|a[cç]|ekle)/i)
+    || rawPrompt.match(/["'“”]?([A-Za-zÇĞİÖŞÜçğıöşü0-9\s-]{2,28}?)["'“”]?\s+klas[oö]r[uü]\s*(?:olu[sş]tur|a[cç])/i);
+  if (folderMatch && !qNorm.includes('nasil') && !qNorm.includes('kac')) {
+    const folderName = folderMatch[1].trim().replace(/^(yeni\s+|bir\s+)/i, '');
+    if (folderName.length >= 2) {
+      return {
+        reply: `🗂️ **"${folderName}"** adlı yeni 3D kitap klasörün oluşturuldu! Profil > *3D Klasörler* sekmesinden içine kitap ekleyebilirsin.`,
+        recommendedBooks: [],
+        actions: [{ label: '3D Klasörleri Yönet', action: 'open_folders' }],
+        agentCommand: { type: 'create_folder', name: folderName },
+        executedSummary: `Klasör oluşturuldu: "${folderName}"`,
+        followUps: ['Klasörlerimde neler var?', 'Kitap öner'],
+        mode: 'kenar-agent-ai',
+        confidence: 'high'
+      };
+    }
+  }
+
+  // E) Okuma kronometresi başlatma
+  if (
+    (qNorm.includes('kronometre') || qNorm.includes('sayac') || qNorm.includes('timer')) &&
+    (qNorm.includes('baslat') || qNorm.includes('ac')) &&
+    !qNorm.includes('nasil') &&
+    !qNorm.includes('nerede')
+  ) {
+    const target = primaryBook || activeBook;
+    if (!target) {
+      return {
+        reply: '⏱️ Kronometreyi başlatabilmem için önce *Okuyorum* rafında bir kitap seçmen gerekiyor. İstersen **"Dune\'u okuyorum olarak işaretle"** ya da **"Dune için sayacı başlat"** diyebilirsin!',
+        recommendedBooks: [],
+        actions: [{ label: 'Keşfet & Kitap Ara', tab: 'research' }],
+        followUps: ['Dune için sayacı başlat', 'Kısa bir klasik öner'],
+        mode: 'kenar-agent-ai',
+        confidence: 'high'
+      };
+    }
+    return {
+      reply: `⏱️ **${target.title}** için okuma kronometresi başlatıldı! Odaklanmak istersen *"Yağmur sesini aç"* diyebilirsin.`,
+      recommendedBooks: [{ book: target, reason: 'Kronometre başlatıldı' }],
+      actions: [{ label: 'Kronometreyi Göster', action: 'open_timer' }],
+      agentCommand: { type: 'start_timer', bookId: target.id, bookTitle: target.title },
+      executedSummary: `Kronometre başlatıldı: ${target.title}`,
+      followUps: ['Yağmur sesini aç', 'Günde 25 sayfayla kaç günde biter?'],
+      mode: 'kenar-agent-ai',
+      confidence: 'high'
+    };
+  }
+
+  // F) Sayfa ilerlemesi güncelleme
+  const pageMatch = qNorm.match(/(\d{1,4})\s*\.?\s*sayfadayim|sayfami\s*(\d{1,4})|(\d{1,4})\s*\.?\s*sayfaya\s*geldim/);
+  if (pageMatch && !qNorm.includes('kac sayfa')) {
+    const pageNum = parseInt(pageMatch[1] || pageMatch[2] || pageMatch[3], 10);
+    const target = primaryBook || activeBook;
+    if (target && pageNum >= 0) {
+      const clamped = Math.min(pageNum, target.pages || pageNum);
+      return {
+        reply: `📖 **${target.title}** ilerlemen **${clamped} / ${target.pages} sayfa** (%${Math.min(100, Math.round((clamped / (target.pages || 1)) * 100))}) olarak güncellendi!`,
+        recommendedBooks: [{ book: target, reason: `${clamped}/${target.pages} sf.` }],
+        actions: [{ label: 'Kitaplığıma Git', tab: 'library' }],
+        agentCommand: { type: 'update_page', bookId: target.id, bookTitle: target.title, page: clamped },
+        executedSummary: `${target.title}: ${clamped}. sayfa kaydedildi`,
+        followUps: ['Kronometreyi başlat', 'Okuma raporumu göster'],
+        mode: 'kenar-agent-ai',
+        confidence: 'high'
+      };
+    }
+  }
+
+  // G) Kitaplığa ekleme / okuma durumu değiştirme
+  if (primaryBook && !qNorm.includes('nasil') && !qNorm.includes('nerede')) {
+    const wantsWishlist =
+      (qNorm.includes('sepet') || qNorm.includes('istek') || qNorm.includes('okuyacagim') || qNorm.includes('listem') || qNorm.includes('kitapligim')) &&
+      (qNorm.includes('ekle') || qNorm.includes('at') || qNorm.includes('al') || qNorm.includes('kaydet'));
+    const wantsReading =
+      (qNorm.includes('okuyorum') && (qNorm.includes('isaretle') || qNorm.includes('ekle') || qNorm.includes('al') || qNorm.includes('yap'))) ||
+      qNorm.includes('okumaya basladim');
+    const wantsRead =
+      (qNorm.includes('okudum') || qNorm.includes('bitirdim')) &&
+      (qNorm.includes('isaretle') || qNorm.includes('ekle') || qNorm.includes('al') || qNorm.includes('kaydet') || qNorm.includes('yap') || qNorm.includes('bitirdim'));
+
+    if (wantsWishlist || wantsReading || wantsRead) {
+      const status = wantsRead ? 'read' : wantsReading ? 'reading' : 'to_read';
+      const labelMap = {
+        to_read: 'İstek Sepeti (Okuyacağım)',
+        reading: 'Okuyorum',
+        read: 'Okudum (Tamamlananlar)'
+      };
+      return {
+        reply: `✅ **${primaryBook.title}** (*${primaryBook.author}*) kitabını **${labelMap[status]}** rafına ekledim!`,
+        recommendedBooks: [{ book: primaryBook, reason: `${labelMap[status]} rafında` }],
+        actions: [
+          { label: 'Kitaplığıma Git', tab: 'library' },
+          { label: 'Kitap Detayını Aç', bookId: primaryBook.id }
+        ],
+        agentCommand: { type: 'book_status', bookId: primaryBook.id, bookTitle: primaryBook.title, status },
+        executedSummary: `${primaryBook.title} → ${labelMap[status]}`,
+        followUps: status === 'reading'
+          ? [`${primaryBook.title} için sayacı başlat`, `Günde 25 sayfayla ${primaryBook.title} kaç günde biter?`]
+          : ['Benzer kitaplar öner', 'Kitaplığımda neler var?'],
+        mode: 'kenar-agent-ai',
+        confidence: 'high'
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * İki kitabı yan yana karşılaştıran ve okura göre tavsiye veren motor
+ */
+function buildBookComparisonReply(bookA, bookB, snapshot) {
+  const hoursA = Math.max(1, Math.round((bookA.pages || 250) / 35));
+  const hoursB = Math.max(1, Math.round((bookB.pages || 250) / 35));
+  const shorter = (bookA.pages || 0) <= (bookB.pages || 0) ? bookA : bookB;
+  const higherRated = (bookA.rating || 0) >= (bookB.rating || 0) ? bookA : bookB;
+  const userFavNorm = normalizeTurkish(snapshot.topGenre || '');
+  const prefBook =
+    userFavNorm && normalizeTurkish(bookA.genre || '').includes(userFavNorm)
+      ? bookA
+      : userFavNorm && normalizeTurkish(bookB.genre || '').includes(userFavNorm)
+      ? bookB
+      : shorter;
+
+  return {
+    reply: `⚖️ **Kitap Karşılaştırması: ${bookA.title} vs ${bookB.title}**\n\n` +
+      `• **${bookA.title}** — *${bookA.author}*\n` +
+      `  Tür: ${bookA.genre || bookA.category} · **${bookA.pages} sf.** (~${hoursA} saat) · ★ **${bookA.rating}**\n` +
+      `  Konu: ${(bookA.description || '').slice(0, 140)}\n\n` +
+      `• **${bookB.title}** — *${bookB.author}*\n` +
+      `  Tür: ${bookB.genre || bookB.category} · **${bookB.pages} sf.** (~${hoursB} saat) · ★ **${bookB.rating}**\n` +
+      `  Konu: ${(bookB.description || '').slice(0, 140)}\n\n` +
+      `**Hangisinden Başlamalı?**\n` +
+      `• Daha hızlı bitirmek istersen: **${shorter.title}** (${shorter.pages} sf.)\n` +
+      `• Daha yüksek kulüp puanı arıyorsan: **${higherRated.title}** (★ ${higherRated.rating})\n` +
+      `• Sana göre ilk önerim: **${prefBook.title}** — tek tıkla sepetine ekleyip başlayabilirsin!`,
+    recommendedBooks: [
+      { book: bookA, reason: `${bookA.pages} sf. • ★ ${bookA.rating}` },
+      { book: bookB, reason: `${bookB.pages} sf. • ★ ${bookB.rating}` }
+    ],
+    actions: [
+      { label: `${bookA.title} İncele`, bookId: bookA.id },
+      { label: `${bookB.title} İncele`, bookId: bookB.id }
+    ],
+    followUps: [
+      `${prefBook.title} kitabını istek sepetime ekle`,
+      `Günde 25 sayfayla ${shorter.title} kaç günde biter?`,
+      'Buna benzer başka kitap öner'
+    ],
+    mode: 'kenar-agent-ai',
+    confidence: 'high'
+  };
+}
+
+/**
+ * Günlük sayfa veya dakika hızına göre kitap bitirme süresi hesaplayıcısı
+ */
+function buildReadingPaceReply(qNorm, catalogEntities, snapshot) {
+  const asksPace =
+    qNorm.includes('kac gunde') ||
+    qNorm.includes('ne kadar surede') ||
+    qNorm.includes('kac saatte') ||
+    (qNorm.includes('biter') && (qNorm.includes('gunde') || qNorm.includes('sayfa') || qNorm.includes('dakika')));
+  if (!asksPace) return null;
+
+  const targetBook = catalogEntities.matchedByTitle[0] || snapshot.readingBooks[0]?.book || null;
+  const explicitPagesMatch = qNorm.match(/(\d{2,4})\s*sayfalik/);
+  const totalPages = targetBook ? (targetBook.pages || 250) : explicitPagesMatch ? parseInt(explicitPagesMatch[1], 10) : 0;
+  if (!totalPages) return null;
+
+  const currentPage = targetBook
+    ? (snapshot.readingBooks.find(x => x.book.id === targetBook.id)?.currentPage || 0)
+    : 0;
+  const remainingPages = Math.max(1, totalPages - currentPage);
+
+  const dailyPagesMatch = qNorm.match(/gunde\s*(\d{1,3})\s*sayfa/);
+  const dailyMinMatch = qNorm.match(/gunde\s*(\d{1,3})\s*(?:dk|dakika)/);
+
+  const pagesPerHour = snapshot.avgPagesPerHour > 0 ? snapshot.avgPagesPerHour : 35;
+  const pagesPerDay = dailyPagesMatch
+    ? Math.max(1, parseInt(dailyPagesMatch[1], 10))
+    : dailyMinMatch
+    ? Math.max(1, Math.round((parseInt(dailyMinMatch[1], 10) / 60) * pagesPerHour))
+    : 25;
+
+  const daysNeeded = Math.ceil(remainingPages / pagesPerDay);
+  const totalHours = (remainingPages / pagesPerHour).toFixed(1).replace('.', ',');
+  const titleText = targetBook ? `**${targetBook.title}** (${remainingPages}/${totalPages} sf. kaldı)` : `**${totalPages} sayfalık kitap**`;
+
+  return {
+    reply: `⏱️ **Okuma Süresi Hesabı — ${titleText}**\n\n` +
+      `• **Hesaplanan Tempo:** Günde **${pagesPerDay} sayfa** (~${Math.round((pagesPerDay / pagesPerHour) * 60)} dk/gün)\n` +
+      `• **Tahmini Bitiş Süresi:** **${daysNeeded} gün**\n` +
+      `• **Toplam Okuma Süresi:** ~**${totalHours} saat** (${pagesPerHour} sf/sa hız baz alındı)\n\n` +
+      `💡 Her gün aynı saatte kronometre ve **Yağmur Sesi** ile okursan hedefine çok rahat ulaşırsın.`,
+    recommendedBooks: targetBook ? [{ book: targetBook, reason: `${daysNeeded} günde biter` }] : [],
+    actions: [
+      ...(targetBook ? [{ label: 'Kronometreyi Başlat', action: 'open_timer' }] : []),
+      { label: 'Okuma Takvimim', tab: 'profile' }
+    ],
+    followUps: [
+      `Günde 40 sayfayla kaç günde biter?`,
+      targetBook ? `${targetBook.title} kitabını istek sepetime ekle` : 'Kısa bir klasik öner'
+    ],
+    mode: 'kenar-agent-ai',
+    confidence: 'high'
+  };
 }
 
 /**
@@ -947,6 +1262,32 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
       confidence: 'high'
     };
   }
+
+  // 0.5. CANLI AJAN KOMUTLARI (İstek sepeti, sayfa güncelleme, tema, ortam sesi, kronometre, hedef, klasör)
+  const preCatalogEntities = findCatalogEntities(prompt, snapshot.books);
+  const agentRes = detectAgentCommand(prompt, qNorm, snapshot, preCatalogEntities);
+  if (agentRes) return agentRes;
+
+  // 0.6. İKİ KİTAP KARŞILAŞTIRMA MOTORU
+  const asksCompare =
+    preCatalogEntities.matchedByTitle.length >= 2 &&
+    (qNorm.includes('karsilastir') ||
+      qNorm.includes('farki') ||
+      qNorm.includes('hangisi') ||
+      qNorm.includes('mi yoksa') ||
+      qNorm.includes('arasinda') ||
+      qNorm.includes('ile'));
+  if (asksCompare) {
+    return buildBookComparisonReply(
+      preCatalogEntities.matchedByTitle[0],
+      preCatalogEntities.matchedByTitle[1],
+      snapshot
+    );
+  }
+
+  // 0.7. OKUMA SÜRESİ & HIZ HESAPLAYICI
+  const paceRes = buildReadingPaceReply(qNorm, preCatalogEntities, snapshot);
+  if (paceRes) return paceRes;
 
   // 1. KİŞİSEL CANLI HESAP, KİTAPLIK, İSTATİSTİK, KLASÖR, TAKVİM, BİLDİRİM SORGULARI
   const asksHowToOrRule =
@@ -1301,12 +1642,15 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
       .filter(u => u.role !== 'author' && u.role !== 'ai')
       .slice(0, 6)
       .map(r => `• **${r.fullName}** (@${r.username}) — Favori: ${r.favoriteGenre || 'Edebiyat'}`);
+    const authorText = authorList.length > 0 ? authorList.join('\n') : '• Henüz onaylı yazar hesabı bulunmuyor.';
+    const readerText = readerList.length > 0 ? readerList.join('\n') : '• Şu anda başka kayıtlı okur bulunmuyor (sahte/örnek profiller kaldırılmıştır).';
     return {
-      reply: `👥 **Kenar Topluluğu — Onaylı Yazarlar & Okurlar**\n\n**★ Onaylı Yazarlar (${snapshot.authors.length}):**\n${authorList.join('\n')}\n\n**Öne Çıkan Okurlar:**\n${readerList.join('\n')}`,
+      reply: `👥 **Kenar Topluluğu — Gerçek Kayıtlı Hesaplar (${snapshot.users.length})**\n\n**★ Onaylı Yazarlar (${snapshot.authors.length}):**\n${authorText}\n\n**Kayıtlı Okurlar:**\n${readerText}`,
       recommendedBooks: [],
       actions: [{ label: 'Okur & Yazar Rehberi', tab: 'profiles' }],
       followUps: ['Yazar hesaplarının avantajları neler?', 'Yönetici profilleri neden görünmüyor?'],
-      mode: 'kenar-site-ai'
+      mode: 'kenar-site-ai',
+      confidence: 'high'
     };
   }
 
@@ -1419,8 +1763,48 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
     };
   }
 
-  // 6. KİTAP ÖNERİSİ / TAVSİYE / TÜR & RUH HALİ TALEPLERİ
+  // 6. KİTAP ÖNERİSİ / DUYGUDURUM EMPATİSİ / TEKRAR ETMEYEN "BAŞKA ÖNER" HAFIZASI
+  const seenBookIds = collectSeenBookIds(history);
+  const wantsAnother =
+    qNorm.includes('baska oner') ||
+    qNorm.includes('farkli oner') ||
+    qNorm.includes('baska kitap') ||
+    qNorm.includes('farkli bir sey') ||
+    qNorm.includes('daha kisa') ||
+    qNorm.includes('peki turk');
+
+  const empathyPresets = [
+    {
+      keys: ['canim sikkin', 'canim cok sikkin', 'sikkin', 'moralsiz', 'uzgunum', 'kotu hissediyorum', 'stresli', 'yorgunum', 'bunaldim', 'keyifsiz'],
+      search: 'kisa sicak huzur kutuphane simyaci kucuk prens',
+      intro: 'Zor ya da yorucu bir gün geçiyorsa seni yormadan içine alacak, ruhunu dinlendiren 3 kitap seçtim:'
+    },
+    {
+      keys: ['uyuyamiyorum', 'gece okumasi', 'uyku'],
+      search: 'kisa siirsel gece mektup zweig',
+      intro: 'Gece dinginliğine eşlik edecek, tek oturuşta içine çeken akıcı eserler:'
+    },
+    {
+      keys: ['kafami dagit', 'tatil', 'akici', 'bir solukta', 'cok sikildim', 'eglenceli', 'heyecan'],
+      search: 'surukleyici bilim kurgu fantastik macera gizem',
+      intro: 'Zihnini hemen başka bir dünyaya taşıyacak sürükleyici seçkim:'
+    },
+    {
+      keys: ['aglatacak', 'duygusal', 'derin iz'],
+      search: 'huzunlu ask mektup sabahattin zweig',
+      intro: 'Uzun süre etkisinden çıkamayacağın, kalbe dokunan lirik eserler:'
+    },
+    {
+      keys: ['motivasyon', 'aliskanlik kazan', 'gelisim', 'disiplin', 'odaklan'],
+      search: 'aliskanlik psikoloji anlam gelisim',
+      intro: 'Yeni bir okuma ve yaşam ritmi kurmana destek olacak güçlü kitaplar:'
+    }
+  ];
+  const matchedEmpathy = empathyPresets.find(p => p.keys.some(k => qNorm.includes(k)));
+
   const wantsBookRec =
+    Boolean(matchedEmpathy) ||
+    wantsAnother ||
     qNorm.includes('oner') ||
     qNorm.includes('tavsiye') ||
     qNorm.includes('ne okuyayim') ||
@@ -1441,19 +1825,46 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
     qNorm.includes('tarih');
 
   if (wantsBookRec && semanticSearchFn) {
-    const matched = semanticSearchFn(prompt, snapshot.books, 3);
+    let effectiveQuery = matchedEmpathy ? matchedEmpathy.search : prompt;
+    if (wantsAnother && !matchedEmpathy) {
+      if (qNorm.includes('turk')) effectiveQuery = 'turk edebiyati roman klasik';
+      else if (qNorm.includes('kisa')) effectiveQuery = 'kisa ince klasik roman';
+      else {
+        const lastUserText = [...history].reverse().find(m => m.role === 'user')?.text || '';
+        effectiveQuery = `${lastUserText} ${snapshot.topGenre || 'roman klasik'}`;
+      }
+    }
+
+    let matched = semanticSearchFn(effectiveQuery, snapshot.books, 3, wantsAnother ? seenBookIds : new Set());
+    if (matched.length === 0 && wantsAnother) {
+      // Tüm aynı tür kitaplar tüketildiyse yüksek puanlı görülmemiş kitaplara geç
+      matched = snapshot.uniqueBooks
+        .filter(b => !seenBookIds.has(b.id))
+        .sort((a, b) => (b.rating || 0) - (a.rating || 0))
+        .slice(0, 3)
+        .map(book => ({
+          book,
+          reason: `${book.genre || book.category || 'Edebiyat'} • ★ ${book.rating} • ${book.pages} sf.`
+        }));
+    }
+
     if (matched.length > 0) {
-      const titles = matched.map(m => `**${m.book.title}** (${m.book.author}, ${m.book.pages} sf.)`).join(', ');
+      const lead = matchedEmpathy
+        ? `💛 ${matchedEmpathy.intro}`
+        : wantsAnother
+        ? '✨ Önceki önerilerden farklı, henüz göstermediğim 3 yeni eser seçtim:'
+        : `✨ İsteğine göre **${snapshot.uniqueBooks.length} kitaplık** Kenar kataloğunu taradım ve en uygun eşleşmeleri çıkardım:`;
       return {
-        reply: `✨ İsteğine göre **${snapshot.uniqueBooks.length} kitaplık** Kenar kataloğunu taradım ve en uygun eşleşmeleri çıkardım:\n\n${matched.map(m => `• **${m.book.title}** — *${m.book.author}* (${m.book.pages} sf., ★ ${m.book.rating}) — ${m.reason}`).join('\n')}\n\nAşağıdaki kartlardan **İncele** ile spoilersız analizini açabilir veya **Sepet** ile istek listene ekleyebilirsin (${titles}).`,
+        reply: `${lead}\n\n${matched.map(m => `• **${m.book.title}** — *${m.book.author}* (${m.book.pages} sf., ★ ${m.book.rating}) — ${m.reason}`).join('\n')}\n\nKartlardan **İncele** veya **Sepet** butonuna basabilir, ya da doğrudan *"${matched[0].book.title} kitabını istek sepetime ekle"* yazabilirsin!`,
         recommendedBooks: matched,
         actions: [{ label: 'Keşfet’te Daha Fazla Gör', tab: 'research' }],
         followUps: [
-          'Bunlardan en kısa olanı hangisi?',
-          'Türk edebiyatından benzer öneriler ver',
-          'İlk kitabın konusu ne?'
+          'Başka öner',
+          matched.length >= 2 ? `${matched[0].book.title} ile ${matched[1].book.title}'ı karşılaştır` : 'Bunlardan en kısa olanı hangisi?',
+          `${matched[0].book.title} kitabını istek sepetime ekle`
         ],
-        mode: 'kenar-site-ai'
+        mode: 'kenar-agent-ai',
+        confidence: 'high'
       };
     }
   }

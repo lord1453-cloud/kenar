@@ -53,7 +53,7 @@ export const FeedView = () => {
         return u?.role === 'author';
       }
       if (feedFilter === 'ai') {
-        return post.userId === 'user-ai-curator' || Boolean(post.aiTakeaway);
+        return Boolean(post.aiTakeaway);
       }
       return true;
     })
@@ -240,9 +240,16 @@ export const FeedView = () => {
             >
               <BookOpen size={36} style={{ opacity: 0.4, margin: '0 auto 12px' }} />
               <p style={{ margin: 0, fontWeight: 700 }}>Bu filtrede henüz gönderi bulunmuyor.</p>
-              <p style={{ fontSize: '13px', margin: '4px 0 0' }}>
-                Yukarıdan yeni bir kenar notu paylaşabilir veya diğer okurları takip edebilirsin.
+              <p style={{ fontSize: '13px', margin: '4px 0 14px' }}>
+                Yukarıdan yeni bir kenar notu paylaşabilir veya diğer kayıtlı okurları takip edebilirsin.
               </p>
+              <button
+                className="btn btn-primary btn-sm"
+                onClick={() => setIsCreatePostOpen(true)}
+                style={{ borderRadius: '999px' }}
+              >
+                <Plus size={14} /> İlk Gönderiyi Paylaş
+              </button>
             </div>
           ) : (
             sortedPosts.map(post => <PostCard key={post.id} post={post} />)
@@ -398,7 +405,7 @@ export const FeedView = () => {
         <div className="ig-rail-card">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
             <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--ig-text-2)' }}>
-              Senin için önerilenler
+              Diğer kayıtlı okurlar
             </span>
             <button
               onClick={() => setActiveTab('profiles')}
@@ -409,7 +416,11 @@ export const FeedView = () => {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {suggestedReaders.map(u => {
+            {suggestedReaders.length === 0 ? (
+              <div style={{ fontSize: '12.5px', color: 'var(--ig-text-2)', lineHeight: 1.45, padding: '6px 0' }}>
+                Henüz başka kayıtlı okur bulunmuyor. İlk okurlardan birisin!
+              </div>
+            ) : suggestedReaders.map(u => {
               const isFollowing = (currentUser?.following || []).includes(u.id);
               return (
                 <div key={u.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>

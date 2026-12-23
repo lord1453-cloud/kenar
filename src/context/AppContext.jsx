@@ -1,29 +1,15 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { api, getAuthToken, getRuntimeApiBase } from '../services/api';
 import { 
-  INITIAL_USERS, 
+  LEGACY_SEED_USER_IDS,
+  LEGACY_SEED_EMAILS,
   INITIAL_BOOKS, 
-  INITIAL_USER_BOOKS, 
-  INITIAL_USER_FOLDERS,
-  INITIAL_ROOMS, 
-  INITIAL_MESSAGES, 
-  INITIAL_POSTS, 
-  INITIAL_REVIEWS, 
-  INITIAL_NOTIFICATIONS,
-  INITIAL_READING_SESSIONS,
-  INITIAL_FRIEND_REQUESTS,
-  INITIAL_MONTHLY_USER_STATS,
-  INITIAL_MODERATION_LOGS,
-  INITIAL_ADMIN_LOGS
+  INITIAL_ROOMS
 } from '../data/initialData';
 import { BOOKS_CATALOG_100 } from '../data/booksCatalog100';
 import { getRealBookCover } from '../data/bookCoversMap';
 import {
-  RICH_ADDITIONAL_USERS,
-  RICH_ADDITIONAL_POSTS,
-  RICH_ADDITIONAL_ROOMS,
-  RICH_ADDITIONAL_MESSAGES,
-  INITIAL_STORIES
+  RICH_ADDITIONAL_ROOMS
 } from '../data/richContentData';
 import { ambientAudio } from '../services/ambientAudio';
 import { hydrateEncryptedAIConfig } from '../services/aiService';
@@ -74,58 +60,117 @@ export const AppProvider = ({ children }) => {
     showToast('Özel tema rengi güncellendi', '🎨');
   };
 
-  // State initialization with localStorage fallback & sync (zayıf demo hash'leri kilitle)
+  // Yalnızca gerçek kayıtlı kullanıcıları koru — tüm sahte/örnek seed profillerini temizle
+  const envFounderEmail =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_FOUNDER_EMAIL
+      ? import.meta.env.VITE_FOUNDER_EMAIL.trim().toLowerCase()
+      : '';
+  const envFounderName =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_FOUNDER_NAME
+      ? import.meta.env.VITE_FOUNDER_NAME.trim()
+      : '';
+  const envFounderHash =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_FOUNDER_PASSWORD_HASH
+      ? import.meta.env.VITE_FOUNDER_PASSWORD_HASH.trim()
+      : '';
+
+  const isRealRegisteredUser = (u) => {
+    if (!u || typeof u !== 'object' || !u.id || !u.email) return false;
+    const hash = typeof u.passwordHash === 'string' ? u.passwordHash : '';
+    const hasRealHash = hash.startsWith('pbkdf2_sha256$') || hash.startsWith('scrypt$');
+    if (!hasRealHash) return false;
+    const emailLow = String(u.email).trim().toLowerCase();
+    const isFounderEnvMatch = Boolean(envFounderEmail && emailLow === envFounderEmail);
+    if (isFounderEnvMatch) return true;
+    if (LEGACY_SEED_EMAILS.includes(emailLow)) return false;
+    if (LEGACY_SEED_USER_IDS.includes(u.id)) return false;
+    return true;
+  };
+
   const [users, setUsers] = useState(() => {
-    const saved = localStorage.getItem('kk_users');
-    let list = saved ? JSON.parse(saved) : INITIAL_USERS;
+    let parsed = [];
+    try {
+      const saved = localStorage.getItem('kk_users');
+      parsed = saved ? JSON.parse(saved) : [];
+      if (!Array.isArray(parsed)) parsed = [];
+    } catch {
+      parsed = [];
+    }
 
-    const allSeedUsers = [...INITIAL_USERS, ...RICH_ADDITIONAL_USERS];
-    allSeedUsers.forEach(initU => {
-      const idx = list.findIndex(u => u.id === initU.id);
-      if (idx === -1) {
-        list.push(initU);
+    let list = parsed.filter(isRealRegisteredUser);
+
+    if (envFounderHash.startsWith('pbkdf2_sha256$')) {
+      const founderIdx = list.findIndex(u => u.role === 'founder');
+      if (founderIdx !== -1) {
+        const parts = (envFounderName || list[founderIdx].fullName || 'Kenar Kurucusu').split(/\s+/);
+        list[founderIdx] = {
+          ...list[founderIdx],
+          passwordHash: envFounderHash,
+          ...(envFounderEmail ? { email: envFounderEmail } : {}),
+          ...(envFounderName
+            ? {
+                fullName: envFounderName,
+                firstName: parts[0] || envFounderName,
+                lastName: parts.slice(1).join(' ') || 'Kurucu'
+              }
+            : {})
+        };
       } else {
-        list[idx] = { ...initU, ...list[idx], role: initU.role, isStarUser: initU.isStarUser };
+        const displayName = envFounderName || 'Kenar Kurucusu';
+        const parts = displayName.split(/\s+/);
+        const founderEmailFinal = envFounderEmail || 'founder@kenar.local';
+        list.unshift({
+          id: 'user-founder',
+          username: 'kurucu',
+          firstName: parts[0] || 'Kenar',
+          lastName: parts.slice(1).join(' ') || 'Kurucusu',
+          fullName: displayName,
+          age: 28,
+          email: founderEmailFinal,
+          emailVerified: true,
+          passwordHash: envFounderHash,
+          role: 'founder',
+          isStarUser: true,
+          roomCredit: 99,
+          status: 'active',
+          avatar: generateInitialsAvatar(displayName, 'kurucu'),
+          bio: '',
+          motto: '',
+          joinedDate: new Date().toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }),
+          readingGoal: 30,
+          streak: 0,
+          totalReadingSeconds: 0,
+          todayReadingSeconds: 0,
+          todayGoalMinutes: 30,
+          favoriteBookId: null,
+          favoriteGenre: 'Roman',
+          profileTheme: 'dark',
+          privacySettings: { isPublic: true, showReadingTime: true, showBooks: true, showActivityStatus: true },
+          weeklyStreak: [],
+          friends: [],
+          followers: [],
+          following: []
+        });
       }
-    });
+    }
 
-    const envFounderEmail =
-      typeof import.meta !== 'undefined' && import.meta.env?.VITE_FOUNDER_EMAIL
-        ? import.meta.env.VITE_FOUNDER_EMAIL.trim().toLowerCase()
-        : '';
-    const envFounderName =
-      typeof import.meta !== 'undefined' && import.meta.env?.VITE_FOUNDER_NAME
-        ? import.meta.env.VITE_FOUNDER_NAME.trim()
-        : '';
-    const envFounderHash =
-      typeof import.meta !== 'undefined' && import.meta.env?.VITE_FOUNDER_PASSWORD_HASH
-        ? import.meta.env.VITE_FOUNDER_PASSWORD_HASH.trim()
-        : '';
+    const realIds = new Set(list.map(u => u.id));
+    list = list.map(u => ({
+      ...u,
+      friends: (u.friends || []).filter(id => realIds.has(id)),
+      followers: (u.followers || []).filter(id => realIds.has(id)),
+      following: (u.following || []).filter(id => realIds.has(id))
+    }));
 
-    list = list.map(u => {
-      let next = { ...u };
-      // Eski zayıf demo hash'lerini devre dışı bırak (yalnızca PBKDF2 / Scrypt geçerli)
-      if (
-        typeof next.passwordHash === 'string' &&
-        (next.passwordHash.startsWith('hash_sha256_') || /^hash_[A-Za-z0-9+/=]+$/.test(next.passwordHash))
-      ) {
-        next.passwordHash = 'locked_seed_account';
-      }
-      if (next.role === 'founder' && envFounderHash.startsWith('pbkdf2_sha256$')) {
-        next.passwordHash = envFounderHash;
-        if (envFounderEmail) next.email = envFounderEmail;
-        if (envFounderName) {
-          const parts = envFounderName.split(/\s+/);
-          next.fullName = envFounderName;
-          next.firstName = parts[0] || envFounderName;
-          next.lastName = parts.slice(1).join(' ') || 'Kurucu';
-        }
-      }
-      return next;
-    });
-
+    try {
+      localStorage.setItem('kk_users', JSON.stringify(list));
+    } catch {
+      // ignore storage quota errors
+    }
     return list;
   });
+
+  const realUserIdSet = new Set(users.map(u => u.id));
 
   const [currentUserId, setCurrentUserId] = useState(() => {
     const savedId = localStorage.getItem('kk_current_user_id');
@@ -134,7 +179,9 @@ export const AppProvider = ({ children }) => {
       const savedUsers = JSON.parse(localStorage.getItem('kk_users') || '[]');
       const matched = savedUsers.find(u => u.id === savedId);
       const hasVerifiedAuth =
-        Boolean(getAuthToken()) || Boolean(matched?.passwordHash?.startsWith('pbkdf2_sha256$'));
+        Boolean(getAuthToken()) ||
+        Boolean(matched?.passwordHash?.startsWith('pbkdf2_sha256$')) ||
+        Boolean(matched?.passwordHash?.startsWith('scrypt$'));
       if (!matched || !hasVerifiedAuth) {
         localStorage.removeItem('kk_current_user_id');
         localStorage.removeItem('kk_beta_unlocked');
@@ -146,11 +193,9 @@ export const AppProvider = ({ children }) => {
     }
   });
 
-  // Kullanıcı ve oturum bilgilerini kalıcı olarak sakla (Sayfa yenilendiğinde asla kaybolmaz)
+  // Kullanıcı ve oturum bilgilerini kalıcı olarak sakla
   useEffect(() => {
-    if (users && users.length > 0) {
-      localStorage.setItem('kk_users', JSON.stringify(users));
-    }
+    localStorage.setItem('kk_users', JSON.stringify(users));
   }, [users]);
 
   useEffect(() => {
@@ -192,20 +237,24 @@ export const AppProvider = ({ children }) => {
   }, [books]);
 
   const [userBooks, setUserBooks] = useState(() => {
-    const saved = localStorage.getItem('kk_user_books');
-    return saved ? JSON.parse(saved) : INITIAL_USER_BOOKS;
+    try {
+      const saved = localStorage.getItem('kk_user_books');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list) ? list.filter(ub => realUserIdSet.has(ub.userId)) : [];
+    } catch {
+      return [];
+    }
   });
 
-  // Kullanıcı Özel Kitap Klasörleri (Maksimum 12 Adet)
+  // Kullanıcı Özel Kitap Klasörleri (Maksimum 12 Adet) — Yalnızca gerçek kayıtlar
   const [userFolders, setUserFolders] = useState(() => {
-    const saved = localStorage.getItem('luku_user_folders');
-    let list = saved ? JSON.parse(saved) : INITIAL_USER_FOLDERS;
-    INITIAL_USER_FOLDERS.forEach(iuf => {
-      if (!list.some(f => f.id === iuf.id)) {
-        list.push(iuf);
-      }
-    });
-    return list;
+    try {
+      const saved = localStorage.getItem('luku_user_folders');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list) ? list.filter(f => realUserIdSet.has(f.userId)) : [];
+    } catch {
+      return [];
+    }
   });
 
   useEffect(() => {
@@ -213,58 +262,75 @@ export const AppProvider = ({ children }) => {
   }, [userFolders]);
 
   const [readingSessions, setReadingSessions] = useState(() => {
-    const saved = localStorage.getItem('kk_reading_sessions');
-    return saved ? JSON.parse(saved) : INITIAL_READING_SESSIONS;
+    try {
+      const saved = localStorage.getItem('kk_reading_sessions');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list) ? list.filter(s => realUserIdSet.has(s.userId)) : [];
+    } catch {
+      return [];
+    }
   });
 
   const [rooms, setRooms] = useState(() => {
-    const saved = localStorage.getItem('kk_rooms');
-    let list = saved ? JSON.parse(saved) : [...INITIAL_ROOMS, ...RICH_ADDITIONAL_ROOMS];
-    [...INITIAL_ROOMS, ...RICH_ADDITIONAL_ROOMS].forEach(ir => {
+    const topicRooms = [...INITIAL_ROOMS, ...RICH_ADDITIONAL_ROOMS];
+    let list = [];
+    try {
+      const saved = localStorage.getItem('kk_rooms');
+      list = saved ? JSON.parse(saved) : [];
+      if (!Array.isArray(list)) list = [];
+    } catch {
+      list = [];
+    }
+    // Eski sahte aylık kulüp odasını temizle (gerçek admin oluşturmadıysa)
+    list = list.filter(r => r.id !== 'room-monthly-club' || realUserIdSet.has(r.adminId));
+    topicRooms.forEach(ir => {
       if (!list.some(r => r.id === ir.id)) {
-        list.push(ir);
+        list.push({ ...ir, members: [] });
       }
     });
-    return list;
+    return list.map(r => ({
+      ...r,
+      adminId: r.adminId && realUserIdSet.has(r.adminId) ? r.adminId : null,
+      members: (r.members || []).filter(id => realUserIdSet.has(id))
+    }));
   });
 
   const [messages, setMessages] = useState(() => {
-    const saved = localStorage.getItem('kk_messages');
-    let list = saved ? JSON.parse(saved) : [...INITIAL_MESSAGES, ...RICH_ADDITIONAL_MESSAGES];
-    [...INITIAL_MESSAGES, ...RICH_ADDITIONAL_MESSAGES].forEach(im => {
-      if (!list.some(m => m.id === im.id)) {
-        list.push(im);
-      }
-    });
-    return list;
+    try {
+      const saved = localStorage.getItem('kk_messages');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list) ? list.filter(m => realUserIdSet.has(m.userId)) : [];
+    } catch {
+      return [];
+    }
   });
 
   const [posts, setPosts] = useState(() => {
-    const saved = localStorage.getItem('kk_posts');
-    const allSeedPosts = [...INITIAL_POSTS, ...RICH_ADDITIONAL_POSTS];
-    let list = saved ? JSON.parse(saved) : allSeedPosts;
-    allSeedPosts.forEach(ip => {
-      const idx = list.findIndex(p => p.id === ip.id);
-      if (idx === -1) {
-        list.push(ip);
-      } else if (!list[idx].mediaType && ip.mediaType) {
-        // Eski önbellekteki gönderileri zengin Instagram görsel alanlarıyla güncelle
-        list[idx] = { ...ip, ...list[idx], mediaType: ip.mediaType, imageUrl: list[idx].imageUrl || ip.imageUrl, quoteSnippet: list[idx].quoteSnippet || ip.quoteSnippet, aiTakeaway: list[idx].aiTakeaway || ip.aiTakeaway, hashtags: list[idx].hashtags || ip.hashtags, locationTag: list[idx].locationTag || ip.locationTag };
-      }
-    });
-    return list;
+    try {
+      const saved = localStorage.getItem('kk_posts');
+      const list = saved ? JSON.parse(saved) : [];
+      if (!Array.isArray(list)) return [];
+      return list
+        .filter(p => realUserIdSet.has(p.userId))
+        .map(p => ({
+          ...p,
+          likes: (p.likes || []).filter(id => realUserIdSet.has(id)),
+          comments: (p.comments || []).filter(c => realUserIdSet.has(c.userId))
+        }));
+    } catch {
+      return [];
+    }
   });
 
-  // Instagram Hikayeler (Stories) State
+  // Instagram Hikayeler (Stories) State — Yalnızca gerçek kullanıcı hikayeleri
   const [stories, setStories] = useState(() => {
-    const saved = localStorage.getItem('kenar_stories');
-    let list = saved ? JSON.parse(saved) : INITIAL_STORIES;
-    INITIAL_STORIES.forEach(st => {
-      if (!list.some(s => s.id === st.id)) {
-        list.push(st);
-      }
-    });
-    return list;
+    try {
+      const saved = localStorage.getItem('kenar_stories');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list) ? list.filter(s => realUserIdSet.has(s.userId)) : [];
+    } catch {
+      return [];
+    }
   });
 
   useEffect(() => {
@@ -278,15 +344,24 @@ export const AppProvider = ({ children }) => {
     hydrateEncryptedAIConfig().catch(() => {});
   }, []);
 
-  // Kaydedilen Gönderiler (Instagram Bookmark) — Kullanıcı bazlı izole
+  // Kaydedilen Gönderiler (Instagram Bookmark) — Kullanıcı bazlı izole, sahte seed yok
   const [savedPostsByUser, setSavedPostsByUser] = useState(() => {
     try {
       const savedV2 = localStorage.getItem('kenar_saved_posts_by_user_v2');
-      if (savedV2) return JSON.parse(savedV2);
+      if (savedV2) {
+        const parsed = JSON.parse(savedV2) || {};
+        const cleaned = {};
+        Object.keys(parsed).forEach(uid => {
+          if (realUserIdSet.has(uid) && Array.isArray(parsed[uid])) {
+            cleaned[uid] = parsed[uid];
+          }
+        });
+        return cleaned;
+      }
     } catch {
       // ignore corrupted storage
     }
-    return { 'user-1': ['post-ig-ai-1', 'post-1'] };
+    return {};
   });
 
   useEffect(() => {
@@ -309,62 +384,69 @@ export const AppProvider = ({ children }) => {
   };
 
   const [reviews, setReviews] = useState(() => {
-    const saved = localStorage.getItem('kk_reviews');
-    let list = saved ? JSON.parse(saved) : INITIAL_REVIEWS;
-    INITIAL_REVIEWS.forEach(ir => {
-      if (!list.some(r => r.id === ir.id)) {
-        list.unshift(ir);
-      }
-    });
-    return list;
+    try {
+      const saved = localStorage.getItem('kk_reviews');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list) ? list.filter(r => realUserIdSet.has(r.userId)) : [];
+    } catch {
+      return [];
+    }
   });
 
   const [rawNotifications, setNotifications] = useState(() => {
-    const saved = localStorage.getItem('kk_notifications');
-    let list = saved ? JSON.parse(saved) : INITIAL_NOTIFICATIONS;
-    INITIAL_NOTIFICATIONS.forEach(in_ => {
-      if (!list.some(n => n.id === in_.id)) {
-        list.unshift(in_);
-      }
-    });
-    return list;
+    try {
+      const saved = localStorage.getItem('kk_notifications');
+      const list = saved ? JSON.parse(saved) : [];
+      if (!Array.isArray(list)) return [];
+      return list.filter(n => (n.isGlobal && realUserIdSet.has(n.actorId)) || realUserIdSet.has(n.userId));
+    } catch {
+      return [];
+    }
   });
 
   const [friendRequests, setFriendRequests] = useState(() => {
-    const saved = localStorage.getItem('kk_friend_requests');
-    return saved ? JSON.parse(saved) : INITIAL_FRIEND_REQUESTS;
+    try {
+      const saved = localStorage.getItem('kk_friend_requests');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list)
+        ? list.filter(r => realUserIdSet.has(r.fromUserId) && realUserIdSet.has(r.toUserId))
+        : [];
+    } catch {
+      return [];
+    }
   });
 
   const [monthlyUserStats, setMonthlyUserStats] = useState(() => {
-    const saved = localStorage.getItem('kk_monthly_user_stats');
-    return saved ? JSON.parse(saved) : INITIAL_MONTHLY_USER_STATS;
+    try {
+      const saved = localStorage.getItem('kk_monthly_user_stats');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list) ? list.filter(m => realUserIdSet.has(m.userId)) : [];
+    } catch {
+      return [];
+    }
   });
 
   const [moderationLogs, setModerationLogs] = useState(() => {
-    const saved = localStorage.getItem('kk_moderation_logs');
-    return saved ? JSON.parse(saved) : INITIAL_MODERATION_LOGS;
+    try {
+      const saved = localStorage.getItem('kk_moderation_logs');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list) ? list.filter(m => realUserIdSet.has(m.userId)) : [];
+    } catch {
+      return [];
+    }
   });
 
-  // Reading Goal Calendar Logs (Doküman Paragraf 25) — Kullanıcı bazlı izole
+  // Reading Goal Calendar Logs — Kullanıcı bazlı izole, sahte seed yok
   const [readingCalendarLogs, setReadingCalendarLogs] = useState(() => {
-    const saved = localStorage.getItem('kk_calendar_logs');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        return Array.isArray(parsed)
-          ? parsed.map(entry => ({ ...entry, userId: entry.userId || 'user-1' }))
-          : [];
-      } catch {
-        return [];
-      }
+    try {
+      const saved = localStorage.getItem('kk_calendar_logs');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list)
+        ? list.filter(entry => entry.userId && realUserIdSet.has(entry.userId))
+        : [];
+    } catch {
+      return [];
     }
-    return [
-      { userId: 'user-1', date: '2026-09-01', bookId: 'book-1', pagesRead: 35, note: 'Giriş ve gezegen tasvirleri' },
-      { userId: 'user-1', date: '2026-09-02', bookId: 'book-1', pagesRead: 40, note: 'Fremen kültürü' },
-      { userId: 'user-1', date: '2026-09-03', bookId: 'book-4', pagesRead: 25, note: 'Hogwarts mektupları' },
-      { userId: 'user-1', date: '2026-09-04', bookId: 'book-7', pagesRead: 30, note: 'Bölüm 1 ve 2' },
-      { userId: 'user-1', date: '2026-09-05', bookId: 'book-1', pagesRead: 36, note: 'Kum solucanları ve felsefe' }
-    ];
   });
 
   // Navigation and active UI tabs
@@ -768,8 +850,13 @@ export const AppProvider = ({ children }) => {
 
   // --- ADMIN LOG SİSTEMİ ---
   const [adminLogs, setAdminLogs] = useState(() => {
-    const saved = localStorage.getItem('kk_admin_logs');
-    return saved ? JSON.parse(saved) : INITIAL_ADMIN_LOGS;
+    try {
+      const saved = localStorage.getItem('kk_admin_logs');
+      const list = saved ? JSON.parse(saved) : [];
+      return Array.isArray(list) ? list.filter(a => realUserIdSet.has(a.actorId)) : [];
+    } catch {
+      return [];
+    }
   });
 
   useEffect(() => {
@@ -836,21 +923,17 @@ export const AppProvider = ({ children }) => {
     return { success: true };
   };
 
-  // --- YAZAR PROFİLİ YÖNETİMİ (1.000 Otomatik Takipçi) ---
+  // --- YAZAR PROFİLİ YÖNETİMİ (Gerçek takipçilerle) ---
   const promoteToAuthor = (userId) => {
     const target = users.find(u => u.id === userId);
     if (!target) return { success: false, error: 'Kullanıcı bulunamadı.' };
-
-    const autoFollowers = Array.from({ length: 1000 }, (_, i) => `auto-follower-${i + 1}`);
 
     setUsers(prev => {
       const updated = prev.map(u => {
         if (u.id === userId) {
           return {
             ...u,
-            role: 'author',
-            followers: autoFollowers,
-            followersCount: 1000
+            role: 'author'
           };
         }
         return u;
@@ -859,26 +942,31 @@ export const AppProvider = ({ children }) => {
       return updated;
     });
 
-    addAdminLog('promote_author', userId, `"${target.fullName}" kullanıcısına Yazar profili açıldı ve 1.000 takipçi otomatik tanımlandı.`);
-    showToast(`"${target.fullName}" kullanıcısına Yazar profili açıldı ve 1.000 takipçi tanımlandı! ✍️`, '👑');
+    addAdminLog('promote_author', userId, `"${target.fullName}" kullanıcısına Yazar rozeti tanımlandı.`);
+    showToast(`"${target.fullName}" kullanıcısına Onaylı Yazar rolü verildi! ✍️`, '👑');
     return { success: true };
   };
 
   const createAuthorProfile = ({ fullName, username, bio, avatar }) => {
     const newAuthorId = `author-${Date.now()}`;
-    const autoFollowers = Array.from({ length: 1000 }, (_, i) => `auto-follower-${i + 1}`);
+    const cleanName = sanitizeText(fullName, 80);
+    const cleanUsername = sanitizeText(username, 30).toLowerCase().replace(/[^a-z0-9_.]/g, '');
     const newAuthor = {
       id: newAuthorId,
-      fullName: fullName.trim(),
-      username: username.trim().toLowerCase().replace(/\s+/g, ''),
-      email: `${username.toLowerCase()}@luku.app`,
-      bio: bio || 'Onaylı Yazar & Edebi Düşünür',
+      fullName: cleanName,
+      username: cleanUsername || `yazar_${Date.now()}`,
+      email: `${cleanUsername || newAuthorId}@kenar.local`,
+      bio: sanitizeText(bio || '', 180),
+      motto: '',
       role: 'author',
-      avatar: avatar || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&h=200&q=80',
-      followers: autoFollowers,
-      followersCount: 1000,
+      avatar: sanitizeSafeUrl(avatar) || generateInitialsAvatar(cleanName, cleanUsername),
+      followers: [],
       following: [],
-      joinedDate: 'Eylül 2026',
+      friends: [],
+      streak: 0,
+      totalReadingSeconds: 0,
+      todayReadingSeconds: 0,
+      joinedDate: new Date().toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }),
       status: 'active'
     };
 
@@ -887,8 +975,8 @@ export const AppProvider = ({ children }) => {
       localStorage.setItem('kk_users', JSON.stringify(updated));
       return updated;
     });
-    addAdminLog('create_author', newAuthorId, `Yeni Yazar hesabı açıldı: "${fullName}" (1.000 takipçi).`);
-    showToast(`"${fullName}" için yazar hesabı oluşturuldu ve 1.000 takipçi tanımlandı! ✍️`, '✨');
+    addAdminLog('create_author', newAuthorId, `Yeni Yazar hesabı açıldı: "${cleanName}".`);
+    showToast(`"${cleanName}" için yazar hesabı oluşturuldu! ✍️`, '✨');
     return newAuthor;
   };
 
@@ -1643,17 +1731,12 @@ export const AppProvider = ({ children }) => {
       timestamp: 'Az önce',
       isAnnouncement: isAdmin && !bookId && !safeImageUrl && !cleanQuote,
       isAdminNotice: false,
-      // Yazar gönderilerine otomatik 100 beğeni tanımlanır
-      likes: isAuthor ? Array.from({ length: 100 }, (_, i) => `auto-fan-${i + 1}`) : [],
+      likes: [],
       comments: []
     };
 
     setPosts(prev => [newPost, ...prev]);
-    if (isAuthor) {
-      showToast('Yazar gönderiniz paylaşıldı ve 100 beğeni otomatik tanımlandı! ✍️', '❤️');
-    } else {
-      showToast('Gönderiniz akışta paylaşıldı!', '✨');
-    }
+    showToast(isAuthor ? 'Yazar gönderiniz akışta paylaşıldı! ✍️' : 'Gönderiniz akışta paylaşıldı!', '✨');
     setIsCreatePostOpen(false);
     return { success: true, post: newPost };
   };
@@ -2125,23 +2208,6 @@ export const AppProvider = ({ children }) => {
       realCover ? '🖼️' : '📘'
     );
   };
-
-  // Otomatik Takipçi Ekleme (Yazarlar & Adminler - Doküman Paragraf 5)
-  useEffect(() => {
-    const boostedKey = 'kk_followers_boosted_v2';
-    if (!localStorage.getItem(boostedKey)) {
-      setUsers(prev => prev.map(u => {
-        if (u.role === 'author' || u.role === 'founder' || u.role === 'admin') {
-          const currentFollowers = u.followers || [];
-          const simulatedIds = ['user-1', 'user-2', 'user-3', 'user-4', 'sim-user-1', 'sim-user-2', 'sim-user-3'];
-          const merged = Array.from(new Set([...currentFollowers, ...simulatedIds]));
-          return { ...u, followers: merged };
-        }
-        return u;
-      }));
-      localStorage.setItem(boostedKey, 'true');
-    }
-  }, []);
 
   const getUserBook = (bookId, userId = currentUserId) => {
     return userBooks.find(ub => ub.bookId === bookId && ub.userId === userId) || null;

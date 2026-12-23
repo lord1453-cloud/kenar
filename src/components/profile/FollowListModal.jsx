@@ -2,6 +2,7 @@ import React from 'react';
 import { UserPlus, Check, X } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const FollowListModal = ({ isOpen, onClose, title, userIds = [] }) => {
   const { users, currentUser, followUser, setViewingUserId, setActiveTab } = useApp();
@@ -48,7 +49,7 @@ export const FollowListModal = ({ isOpen, onClose, title, userIds = [] }) => {
                   style={{ display: 'flex', alignItems: 'center', gap: '12px', cursor: 'pointer', minWidth: 0 }}
                   onClick={() => handleUserClick(user.id)}
                 >
-                  <img src={user.avatar} alt={user.fullName} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
+                  <img src={getUserAvatar(user)} alt={user.fullName} style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
                   <div style={{ minWidth: 0 }}>
                     <div style={{ fontWeight: 700, fontSize: '0.9rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {user.fullName}

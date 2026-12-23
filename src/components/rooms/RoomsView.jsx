@@ -16,6 +16,7 @@ import { useApp } from '../../context/AppContext';
 import { BookCover } from '../common/BookCover';
 import { generateRoomAIHelp, detectSpoilerRisk } from '../../services/aiService';
 import { encryptAESGCM, decryptAESGCM } from '../../services/securityService';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const RoomsView = () => {
   const {
@@ -448,7 +449,7 @@ export const RoomsView = () => {
                 </div>
 
                 {roomMessages.map(msg => {
-                  const sender = users.find(u => u.id === msg.userId) || { fullName: 'Okur', username: 'okur', avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&h=100&q=80' };
+                  const sender = users.find(u => u.id === msg.userId) || { fullName: 'Okur', username: 'okur', avatar: '' };
                   const isMe = msg.userId === currentUser?.id;
                   const isRevealed = !!revealedMsgSpoilers[msg.id];
                   const isEncMsg = msg.isEncrypted || (typeof msg.text === 'string' && msg.text.startsWith('kenar_aes256gcm$v1$'));
@@ -457,7 +458,7 @@ export const RoomsView = () => {
                   return (
                     <div key={msg.id} style={{ display: 'flex', flexDirection: isMe ? 'row-reverse' : 'row', gap: '10px', alignItems: 'flex-end' }}>
                       <img
-                        src={sender.avatar}
+                        src={getUserAvatar(sender)}
                         alt={sender.fullName}
                         onClick={() => {
                           setViewingUserId(sender.id);

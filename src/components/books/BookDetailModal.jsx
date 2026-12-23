@@ -22,6 +22,7 @@ import { AddReviewModal } from './AddReviewModal';
 import { useApp } from '../../context/AppContext';
 import { BookCover } from '../common/BookCover';
 import { analyzeBookWithAI } from '../../services/aiService';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const BookDetailModal = () => {
   const { 
@@ -53,7 +54,7 @@ export const BookDetailModal = () => {
   const [aiLoading, setAiLoading] = useState(false);
 
   const book = selectedBookId ? books.find(b => b.id === selectedBookId) : null;
-  const userBook = book ? userBooks.find(ub => ub.bookId === book.id && ub.userId === currentUser.id) : null;
+  const userBook = book ? userBooks.find(ub => ub.bookId === book.id && ub.userId === currentUser?.id) : null;
 
   React.useEffect(() => {
     let active = true;
@@ -446,7 +447,7 @@ export const BookDetailModal = () => {
 
                         <div className="review-author-row">
                           <div className="review-author-user">
-                            <img src={revUser.avatar} alt={revUser.fullName} className="review-author-avatar" />
+                            <img src={getUserAvatar(revUser)} alt={revUser.fullName} className="review-author-avatar" />
                             <div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                                 <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>{revUser.fullName}</span>

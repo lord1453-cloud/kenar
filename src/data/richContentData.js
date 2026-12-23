@@ -39,378 +39,12 @@ export const AESTHETIC_BACKDROPS = [
   }
 ];
 
-export const RICH_ADDITIONAL_USERS = [
-  {
-    id: 'user-ai-curator',
-    username: 'kenarai',
-    firstName: 'Kenar',
-    lastName: 'AI',
-    fullName: 'Kenar Yapay Zeka',
-    age: 25,
-    email: 'ai@kenarkulubu.com',
-    passwordHash: 'ai_system_protected',
-    role: 'ai',
-    isStarUser: true,
-    roomCredit: 99,
-    status: 'active',
-    avatar: 'https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=300&h=300&q=80',
-    bio: 'Kenar Kulübü Edebi Yapay Zeka Küratörü ✨ Günlük kitap özetleri, ruh haline özel eşleştirmeler ve spoilersız analizler.',
-    motto: 'Her ruh hali için doğru bir sayfa vardır.',
-    joinedDate: 'Ocak 2026',
-    readingGoal: 120,
-    streak: 365,
-    totalReadingSeconds: 980000,
-    todayReadingSeconds: 3600,
-    todayGoalMinutes: 60,
-    favoriteBookId: 'book-pop-1',
-    favoriteGenre: 'Tüm Edebiyat Türleri',
-    profileTheme: 'dark',
-    privacySettings: { isPublic: true, showReadingTime: true, showBooks: true, showActivityStatus: true },
-    weeklyStreak: [],
-    friends: ['user-1', 'user-2', 'user-3'],
-    followers: ['user-1', 'user-2', 'user-3', 'user-4', 'user-author-saadet', 'user-author-yasmin'],
-    followersCount: 4820,
-    following: ['user-1', 'user-author-saadet', 'user-author-yasmin', 'user-author-frank']
-  },
-  {
-    id: 'user-5',
-    username: 'denizedebiyat',
-    firstName: 'Deniz',
-    lastName: 'Arslan',
-    fullName: 'Deniz Arslan',
-    age: 27,
-    email: 'deniz@kitapkulubu.com',
-    passwordHash: 'locked_seed_account',
-    role: 'user',
-    isStarUser: true,
-    roomCredit: 2,
-    status: 'active',
-    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=300&h=300&q=80',
-    bio: 'Şiir, İkinci Yeni ve Sabahattin Ali okuru ☕ Her akşam 45 dakika kesintisiz okuma.',
-    motto: 'Bir kitap bazen bütün bir mevsimi değiştirir.',
-    joinedDate: 'Şubat 2025',
-    readingGoal: 36,
-    streak: 19,
-    totalReadingSeconds: 148000,
-    todayReadingSeconds: 2100,
-    todayGoalMinutes: 35,
-    favoriteBookId: 'book-tr-3',
-    favoriteGenre: 'Türk Edebiyatı',
-    profileTheme: 'light',
-    privacySettings: { isPublic: true, showReadingTime: true, showBooks: true, showActivityStatus: true },
-    weeklyStreak: [],
-    friends: ['user-1', 'user-2'],
-    followers: ['user-1', 'user-3', 'user-4'],
-    following: ['user-1', 'user-author-saadet', 'user-ai-curator']
-  },
-  {
-    id: 'user-6',
-    username: 'keremsoylu',
-    firstName: 'Kerem',
-    lastName: 'Soylu',
-    fullName: 'Kerem Soylu',
-    age: 32,
-    email: 'kerem@kitapkulubu.com',
-    passwordHash: 'locked_seed_account',
-    role: 'user',
-    isStarUser: false,
-    roomCredit: 1,
-    status: 'active',
-    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=300&h=300&q=80',
-    bio: 'Tarih, antik felsefe ve distopya koleksiyoneri. Kenar notları olmadan asla okumam.',
-    motto: 'Sorgulanmamış bir sayfa eksiktir.',
-    joinedDate: 'Mart 2025',
-    readingGoal: 28,
-    streak: 11,
-    totalReadingSeconds: 112000,
-    todayReadingSeconds: 1800,
-    todayGoalMinutes: 30,
-    favoriteBookId: 'book-2',
-    favoriteGenre: 'Felsefe & Tarih',
-    profileTheme: 'dark',
-    privacySettings: { isPublic: true, showReadingTime: true, showBooks: true, showActivityStatus: true },
-    weeklyStreak: [],
-    friends: ['user-3'],
-    followers: ['user-1', 'user-3'],
-    following: ['user-1', 'user-2', 'user-author-frank', 'user-ai-curator']
-  }
-];
+// Yalnızca gerçek kayıtlı kullanıcılar tutulur — sahte/örnek profil, hikaye, gönderi ve mesaj yok
+export const RICH_ADDITIONAL_USERS = [];
 
-export const INITIAL_STORIES = [
-  {
-    id: 'story-ai-daily',
-    userId: 'user-ai-curator',
-    isAI: true,
-    label: 'Kenar AI',
-    ringType: 'ai',
-    viewed: false,
-    slides: [
-      {
-        id: 'st-ai-1',
-        type: 'ai_pick',
-        bookId: 'book-pop-1',
-        title: 'Günün Yapay Zeka Seçkisi',
-        subtitle: 'Pişmanlıklar, paralel yaşamlar ve ikinci şanslar üzerine sıcak bir başyapıt',
-        quote: '“Yaşamla ölüm arasında bir kütüphane vardır ve bu kütüphanenin rafları sonsuza uzanır.”',
-        backdrop: AESTHETIC_BACKDROPS[4].image,
-        gradient: 'linear-gradient(155deg, #312e81 0%, #6d28d9 50%, #ec4899 100%)',
-        badge: '✨ AI Günlük Seçki',
-        timestamp: '12 dk önce'
-      },
-      {
-        id: 'st-ai-2',
-        type: 'poll',
-        bookId: 'book-tr-3',
-        title: 'Bu Akşam Ne Okuyoruz?',
-        subtitle: 'Kenar AI ruh hali anketi — %68 ile klasik edebiyat önde!',
-        quote: 'Akşam okuma seansında hangisine eşlik edelim?',
-        pollOptions: [
-          { label: 'Kürk Mantolu Madonna (Sabahattin Ali)', votes: 68 },
-          { label: 'Saatleri Ayarlama Enstitüsü (Tanpınar)', votes: 32 }
-        ],
-        backdrop: AESTHETIC_BACKDROPS[0].image,
-        gradient: 'linear-gradient(155deg, #1e1b4b 0%, #4338ca 100%)',
-        badge: '📊 Topluluk Anketi',
-        timestamp: '28 dk önce'
-      }
-    ]
-  },
-  {
-    id: 'story-saadet',
-    userId: 'user-author-saadet',
-    label: 'Saadet ★',
-    ringType: 'author',
-    viewed: false,
-    slides: [
-      {
-        id: 'st-saadet-1',
-        type: 'quote',
-        bookId: 'book-8',
-        title: 'Yazar Masasından',
-        subtitle: 'Yeni bölüm taslağı ve haritalar üzerine kısa bir not',
-        quote: '“Bazı sınırlar kağıda değil, insanın hatırlamak istemediği anılara çizilir.”',
-        backdrop: AESTHETIC_BACKDROPS[1].image,
-        gradient: 'linear-gradient(155deg, #581c87 0%, #9333ea 100%)',
-        badge: '✍️ Yazar Hikayesi',
-        timestamp: '1 sa önce'
-      }
-    ]
-  },
-  {
-    id: 'story-yasmin',
-    userId: 'user-author-yasmin',
-    label: 'Yasmin ★',
-    ringType: 'author',
-    viewed: false,
-    slides: [
-      {
-        id: 'st-yasmin-1',
-        type: 'reading_status',
-        bookId: 'book-7',
-        title: 'Eylül Kulüp Kitabı Hazırlığı',
-        subtitle: 'Bilimsel verilerle ezber bozan okuma maratonu başlıyor',
-        quote: '“Sorgulamaya cesaret ettiğiniz her bilgi, sağlığınıza açılan yeni bir kapıdır.”',
-        backdrop: AESTHETIC_BACKDROPS[3].image,
-        gradient: 'linear-gradient(155deg, #065f46 0%, #0d9488 100%)',
-        badge: '🌟 Aylık Kulüp',
-        timestamp: '2 sa önce'
-      }
-    ]
-  },
-  {
-    id: 'story-zeynep',
-    userId: 'user-2',
-    label: 'Zeynep',
-    ringType: 'instagram',
-    viewed: false,
-    slides: [
-      {
-        id: 'st-zeynep-1',
-        type: 'progress',
-        bookId: 'book-4',
-        title: 'Pazar Kahvesi & Hogwarts',
-        subtitle: '195 / 276 sayfa (%71 tamamlandı)',
-        quote: '“Büyük Salondaki mumlar her yeniden okumada aynı büyüyü taşıyor.”',
-        backdrop: AESTHETIC_BACKDROPS[1].image,
-        gradient: 'linear-gradient(155deg, #7c2d12 0%, #ea580c 100%)',
-        badge: '☕ Canlı Okuma',
-        timestamp: '3 sa önce'
-      }
-    ]
-  },
-  {
-    id: 'story-deniz',
-    userId: 'user-5',
-    label: 'Deniz',
-    ringType: 'instagram',
-    viewed: false,
-    slides: [
-      {
-        id: 'st-deniz-1',
-        type: 'quote',
-        bookId: 'book-tr-3',
-        title: 'Gece Yarısı Kenar Notu',
-        subtitle: 'Sabahattin Ali — Kürk Mantolu Madonna',
-        quote: '“Dünyada sevilmeye layık bir tek kişi varsa, o da senin gibi ruhunu saklamayan insandır.”',
-        backdrop: AESTHETIC_BACKDROPS[2].image,
-        gradient: 'linear-gradient(155deg, #1f2937 0%, #4b5563 100%)',
-        badge: '🖋️ Altı Çizili',
-        timestamp: '4 sa önce'
-      }
-    ]
-  },
-  {
-    id: 'story-can',
-    userId: 'user-3',
-    label: 'Can',
-    ringType: 'instagram',
-    viewed: false,
-    slides: [
-      {
-        id: 'st-can-1',
-        type: 'quote',
-        bookId: 'book-wc-2',
-        title: 'St. Petersburg Sokakları',
-        subtitle: 'Suç ve Ceza 4. Kısım tamamlandı',
-        quote: '“Acı ve ıstırap, engin bir bilinç ve derin bir yürek için daima kaçınılmazdır.”',
-        backdrop: AESTHETIC_BACKDROPS[5].image,
-        gradient: 'linear-gradient(155deg, #3f1d24 0%, #881337 100%)',
-        badge: '🏛️ Klasikler',
-        timestamp: '5 sa önce'
-      }
-    ]
-  },
-  {
-    id: 'story-frank',
-    userId: 'user-author-frank',
-    label: 'Frank ★',
-    ringType: 'author',
-    viewed: false,
-    slides: [
-      {
-        id: 'st-frank-1',
-        type: 'quote',
-        bookId: 'book-1',
-        title: 'Arrakis Felsefesi',
-        subtitle: 'Dune Evreninden Seçme Satır',
-        quote: '“Korku aklın katilidir. Korku, topyekûn yok oluşu getiren küçük ölümdür.”',
-        backdrop: AESTHETIC_BACKDROPS[0].image,
-        gradient: 'linear-gradient(155deg, #78350f 0%, #d97706 100%)',
-        badge: '🪐 Bilim Kurgu',
-        timestamp: '6 sa önce'
-      }
-    ]
-  },
-  {
-    id: 'story-kerem',
-    userId: 'user-6',
-    label: 'Kerem',
-    ringType: 'instagram',
-    viewed: false,
-    slides: [
-      {
-        id: 'st-kerem-1',
-        type: 'progress',
-        bookId: 'book-2',
-        title: '1984 Yeniden Okuma',
-        subtitle: 'Bugün 42 sayfa + 14 kenar notu',
-        quote: '“Geçmişi kontrol eden geleceği kontrol eder; şimdiyi kontrol eden geçmişi.”',
-        backdrop: AESTHETIC_BACKDROPS[4].image,
-        gradient: 'linear-gradient(155deg, #0f172a 0%, #334155 100%)',
-        badge: '🔥 11 Gün Seri',
-        timestamp: '8 sa önce'
-      }
-    ]
-  }
-];
+export const INITIAL_STORIES = [];
 
-export const RICH_ADDITIONAL_POSTS = [
-  {
-    id: 'post-ig-ai-1',
-    userId: 'user-ai-curator',
-    content: 'Sonbahar okuma listenizi yapay zeka ile tazeledik ✨ Bu hafta kulüp üyelerinin en çok altını çizdiği 3 tematik eser: paralel hayatlar, zamanın kırılganlığı ve içsel yolculuk. Kaydırarak yapay zeka notlarını inceleyebilirsiniz.',
-    bookId: 'book-pop-1',
-    mediaType: 'carousel',
-    imageUrl: AESTHETIC_BACKDROPS[4].image,
-    quoteSnippet: '“Her kitabın kenarında bir okurun nefesi, her sayfanın arasında yaşanmamış bir ihtimal saklıdır.”',
-    aiTakeaway: 'Kenar AI Analizi: Bu hafta kulüpte felsefi romanlara ilgi %42 arttı. Gece Yarısı Kütüphanesi özellikle 250-350 sayfa bandında yüksek tamamlama oranına sahip.',
-    hashtags: ['#KenarAI', '#GeceYarısıKütüphanesi', '#SonbaharSeçkisi', '#KitapKulübü'],
-    locationTag: 'Kenar AI Kürasyon Masası',
-    pageProgress: { current: 296, total: 296 },
-    rating: 5,
-    isSpoiler: false,
-    spoilerText: '',
-    timestamp: '22 dk önce',
-    likes: ['user-1', 'user-2', 'user-3', 'user-5', 'user-6', 'user-author-saadet'],
-    comments: [
-      { id: 'c-ai-1', userId: 'user-1', text: 'AI analizindeki tema eşleştirmeleri harika olmuş, hemen listeye ekledim!', timestamp: '15 dk önce' },
-      { id: 'c-ai-2', userId: 'user-5', text: 'Slayt 3’teki çıkarım tam da kitabı bitirirken hissettiğim şeydi.', timestamp: '8 dk önce' }
-    ]
-  },
-  {
-    id: 'post-ig-2',
-    userId: 'user-5',
-    content: 'Yağmurlu bir İstanbul akşamı, sıcak filtre kahve ve Sabahattin Ali satırları... Kürk Mantolu Madonna’yı üçüncü kez okuyorum ve her seferinde Raif Efendi’nin sessizliğinde bambaşka bir ayrıntı yakalıyorum.',
-    bookId: 'book-tr-3',
-    mediaType: 'photo_book',
-    imageUrl: AESTHETIC_BACKDROPS[2].image,
-    quoteSnippet: '“Ruhumuzun bütün inceliklerini anlayacak birini bulduğumuzda zaman durur.”',
-    aiTakeaway: 'AI Edebi Bağlam: 1943’te yayımlanan eser, Türk edebiyatında iç monolog ve mektup-günlük tekniğinin en zarif örneklerinden biridir.',
-    hashtags: ['#SabahattinAli', '#KürkMantoluMadonna', '#TürkEdebiyatı', '#KahveVeKitap'],
-    locationTag: 'Kadıköy, İstanbul · Okuma Köşesi',
-    pageProgress: { current: 118, total: 160 },
-    rating: 5,
-    isSpoiler: false,
-    spoilerText: '',
-    timestamp: '2 saat önce',
-    likes: ['user-1', 'user-2', 'user-4', 'user-6', 'user-author-saadet'],
-    comments: [
-      { id: 'c-d-1', userId: 'user-2', text: 'Bu fotoğraf tam bir Instagram okuma estetiği! Afiyet olsun ☕📖', timestamp: '1 saat önce' }
-    ]
-  },
-  {
-    id: 'post-ig-3',
-    userId: 'user-6',
-    content: 'George Orwell’ın 1984’ünü bitirip hemen ardından Aldous Huxley’nin Cesur Yeni Dünya’sına geçtim. Biri korkuyla, diğeri haz ve unutkanlıkla yönetilen iki distopya... Sizce hangisi günümüze daha yakın?',
-    bookId: 'book-2',
-    mediaType: 'quote_poster',
-    imageUrl: AESTHETIC_BACKDROPS[0].image,
-    quoteSnippet: '“Özgürlük, iki kere ikinin dört ettiğini söyleyebilmektir.”',
-    aiTakeaway: 'AI Karşılaştırma: Orwell gözetim ve dil daralmasını (Newspeak) merkeze alırken, Huxley aşırı uyaran ve gönüllü teslimiyeti işler. İkisi birlikte okunduğunda 20. yüzyıl distopya eksenini tamamlar.',
-    hashtags: ['#1984', '#GeorgeOrwell', '#Distopya', '#KitapTartışması'],
-    locationTag: 'Dünya Klasikleri Odası',
-    pageProgress: { current: 352, total: 352 },
-    rating: 5,
-    isSpoiler: true,
-    spoilerText: '101 Numaralı Oda’da Winston’ın zihninin tamamen kırılması ve Büyük Birader’i gerçekten sevmeye başlaması romanın en sarsıcı finalidir.',
-    timestamp: '4 saat önce',
-    likes: ['user-1', 'user-3', 'user-5', 'user-author-frank'],
-    comments: [
-      { id: 'c-k-1', userId: 'user-3', text: 'Bence günümüz Huxley’nin öngördüğü bilgi gürültüsüne daha çok benziyor!', timestamp: '3 saat önce' }
-    ]
-  },
-  {
-    id: 'post-ig-4',
-    userId: 'user-author-yasmin',
-    content: 'Eylül ayı kulüp kitabımız "The Cholesterol Myth" için hazırladığımız ilk okuma rehberi yayında 🌟 Bilimsel ezberleri birlikte sorgulayacağımız ay sonu oda açılışına kadar notlarınızı bu gönderinin altına bırakabilirsiniz.',
-    bookId: 'book-7',
-    mediaType: 'carousel',
-    imageUrl: AESTHETIC_BACKDROPS[3].image,
-    quoteSnippet: '“Gerçek iyileşme, korkuyla değil kanıtla ve bedeni anlamakla başlar.”',
-    aiTakeaway: 'AI Okuma Planı: 320 sayfalık eseri günde ortalama 15 sayfa okuyarak 21 günde kolayca tamamlayabilir, ay sonu kulüp odasına hazır girebilirsiniz.',
-    hashtags: ['#AylıkKitapKulübü', '#TheCholesterolMyth', '#YasminAwad', '#BilimOkumaları'],
-    locationTag: 'Aylık Kulüp Sahnesi',
-    pageProgress: { current: 320, total: 320 },
-    rating: 5,
-    isSpoiler: false,
-    spoilerText: '',
-    timestamp: '6 saat önce',
-    likes: ['user-1', 'user-2', 'user-4', 'user-5', 'user-6', 'user-author-saadet'],
-    comments: [
-      { id: 'c-y-1', userId: 'user-1', text: 'İstek sepetime ekledim, kulüp tartışmasını sabırsızlıkla bekliyorum!', timestamp: '4 saat önce' }
-    ]
-  }
-];
+export const RICH_ADDITIONAL_POSTS = [];
 
 export const RICH_ADDITIONAL_ROOMS = [
   {
@@ -418,8 +52,8 @@ export const RICH_ADDITIONAL_ROOMS = [
     name: 'Türk Edebiyatı Geceleri',
     description: 'Tanpınar, Oğuz Atay, Sabahattin Ali ve Yusuf Atılgan metinlerini satır satır incelediğimiz sakin gece odası.',
     icon: '🖋️',
-    adminId: 'user-author-saadet',
-    members: ['user-1', 'user-5', 'user-author-saadet', 'user-ai-curator'],
+    adminId: null,
+    members: [],
     isPrivate: false,
     bookId: 'book-tr-1',
     rules: 'Altı çizili cümleleri paylaşın; ağır olay örgüsü için spoiler korumasını açın.'
@@ -429,8 +63,8 @@ export const RICH_ADDITIONAL_ROOMS = [
     name: 'Felsefe & Anlam Atölyesi',
     description: 'Viktor Frankl, Nietzsche, Marcus Aurelius ve Hermann Hesse ile varoluşsal sohbetler.',
     icon: '🧠',
-    adminId: 'user-3',
-    members: ['user-1', 'user-3', 'user-6', 'user-ai-curator'],
+    adminId: null,
+    members: [],
     isPrivate: false,
     bookId: 'book-ph-3',
     rules: 'Her fikir değerlidir. Kaynak ve sayfa numarası belirtmek tartışmayı zenginleştirir.'
@@ -440,52 +74,15 @@ export const RICH_ADDITIONAL_ROOMS = [
     name: 'Şiir & Akşam Çayı',
     description: 'Günün yorgunluğunu dizelerle ve kısa denemelerle atan sessiz okurların buluşma noktası.',
     icon: '🍵',
-    adminId: 'user-5',
-    members: ['user-1', 'user-2', 'user-5', 'user-4'],
+    adminId: null,
+    members: [],
     isPrivate: false,
     bookId: 'book-tr-5',
     rules: 'Sevdiğiniz bir dizeyi bırakarak odaya katılabilirsiniz.'
   }
 ];
 
-export const RICH_ADDITIONAL_MESSAGES = [
-  {
-    id: 'msg-tr-1',
-    roomId: 'room-tr-classics',
-    userId: 'user-5',
-    text: 'Saatleri Ayarlama Enstitüsü’nün ikinci bölümündeki Hayri İrdal diyaloglarına bayıldım!',
-    isSpoiler: false,
-    spoilerText: '',
-    timestamp: '20:15'
-  },
-  {
-    id: 'msg-tr-2',
-    roomId: 'room-tr-classics',
-    userId: 'user-author-saadet',
-    text: 'Tanpınar orada modernleşme sancısını öyle ince bir mizahla örüyor ki her okuyuşta yeni bir katman açılıyor.',
-    isSpoiler: false,
-    spoilerText: '',
-    timestamp: '20:19'
-  },
-  {
-    id: 'msg-ph-1',
-    roomId: 'room-philosophy',
-    userId: 'user-6',
-    text: 'İnsanın Anlam Arayışı’nı okuyanlar: Frankl’ın “özgürlüğün son kalesi” dediği yer sizi de sarstı mı?',
-    isSpoiler: false,
-    spoilerText: '',
-    timestamp: '21:05'
-  },
-  {
-    id: 'msg-ph-2',
-    roomId: 'room-philosophy',
-    userId: 'user-3',
-    text: 'Kesinlikle. Koşullar ne olursa olsun tutumunu seçebilme fikri kitabın kalbi.',
-    isSpoiler: false,
-    spoilerText: '',
-    timestamp: '21:09'
-  }
-];
+export const RICH_ADDITIONAL_MESSAGES = [];
 
 export const MOOD_PROFILES = [
   { id: 'huzunlu', label: 'Hüzünlü & Şiirsel', icon: '🌧️', desc: 'Kalbe dokunan, melankolik ve lirik anlatılar', keywords: ['aşk', 'hüzün', 'yalnızlık', 'mektup', 'anı', 'şiir', 'sabahattin', 'zweig', 'madonna'] },

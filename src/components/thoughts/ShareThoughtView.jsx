@@ -10,6 +10,7 @@ import {
   ArrowLeft 
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const ShareThoughtView = () => {
   const { 
@@ -87,8 +88,8 @@ export const ShareThoughtView = () => {
           {/* Author mini profile */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <img 
-              src={currentUser.avatar} 
-              alt={currentUser.fullName}
+              src={getUserAvatar(currentUser)} 
+              alt={currentUser?.fullName}
               style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover' }}
             />
             <div>
