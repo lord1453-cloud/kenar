@@ -21,7 +21,7 @@ import {
 } from './siteKnowledge.js';
 
 const STORAGE_KEYS = {
-  PROVIDER: 'kenar_ai_provider', // 'auto' | 'gemini' | 'openai' | 'builtin'
+  PROVIDER: 'kenar_ai_provider', // 'auto' | 'gemini' | 'openai' | 'groq' | 'builtin'
   API_KEY: 'kenar_ai_vault_v1',
   LEGACY_API_KEY: 'kenar_ai_api_key',
   MODEL: 'kenar_ai_model'
@@ -49,7 +49,13 @@ export const getAIConfig = () => {
 
   const apiKey = cachedDecryptedApiKey || envGemini || '';
   const provider = savedProvider || (apiKey ? 'gemini' : 'auto');
-  const model = savedModel || (provider === 'openai' ? 'gpt-4o-mini' : 'gemini-2.0-flash');
+  const defaultModel =
+    provider === 'openai'
+      ? 'gpt-4o-mini'
+      : provider === 'groq'
+      ? 'llama-3.3-70b-versatile'
+      : 'gemini-2.0-flash';
+  const model = savedModel || defaultModel;
 
   return {
     provider,
@@ -103,22 +109,27 @@ async function tryLiveLLM(systemPrompt, userPrompt, history = []) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      if (cfg.provider === 'openai') {
+      if (cfg.provider === 'openai' || cfg.provider === 'groq') {
+        const endpoint =
+          cfg.provider === 'groq'
+            ? 'https://api.groq.com/openai/v1/chat/completions'
+            : 'https://api.openai.com/v1/chat/completions';
+        const fallbackModel = cfg.provider === 'groq' ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini';
         const openAiMessages = [
           { role: 'system', content: systemPrompt },
           ...recentHistory.map(m => ({ role: m.role, content: m.text.slice(0, 1200) })),
           { role: 'user', content: userPrompt }
         ];
-        const res = await fetch('https://api.openai.com/v1/chat/completions', {
+        const res = await fetch(endpoint, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: `Bearer ${cfg.apiKey}`
           },
           body: JSON.stringify({
-            model: cfg.model || 'gpt-4o-mini',
+            model: cfg.model || fallbackModel,
             messages: openAiMessages,
-            temperature: 0.6,
+            temperature: 0.4,
             max_tokens: 900
           }),
           signal: controller.signal
@@ -126,7 +137,7 @@ async function tryLiveLLM(systemPrompt, userPrompt, history = []) {
         if (res.ok) {
           const data = await res.json();
           const text = data?.choices?.[0]?.message?.content;
-          if (text) return { text, source: 'openai' };
+          if (text) return { text, source: cfg.provider };
         }
       } else {
         const modelName = cfg.model || 'gemini-2.0-flash';
@@ -284,7 +295,7 @@ export function semanticSearchBooks(query, books = [], limit = 6) {
     }
 
     // Anlamlı eşleşme yoksa puan bonusu vererek rastgele kitap çıkarma
-    const totalScore = lexicalScore >= 9 ? lexicalScore + (book.rating || 4.5) * 1.2 : 0;
+    const totalScore = lexicalScore >= 18 ? lexicalScore + (book.rating || 4.5) * 1.2 : 0;
 
     return {
       book,
@@ -629,7 +640,7 @@ export function analyzeReadingHabits(user, userBooks = [], books = [], readingSe
   const myUBs = userBooks.filter(ub => ub.userId === user?.id);
   const readCount = myUBs.filter(ub => ub.status === 'read' || ub.status === 'completed').length;
   const readingList = myUBs.filter(ub => ub.status === 'reading');
-  const totalMinutes = Math.round((user?.totalReadingSeconds || 0) / 60);
+  const totalMinutes = Math.round((user?.totalReadingSeconds ?? 0) / 60);
   const totalPages = myUBs.reduce((acc, ub) => {
     const b = books.find(x => x.id === ub.bookId);
     if (!b) return acc;
@@ -643,8 +654,18 @@ export function analyzeReadingHabits(user, userBooks = [], books = [], readingSe
   });
   const topGenre = Object.entries(genreMap).sort((a, b) => b[1] - a[1])[0]?.[0] || user?.favoriteGenre || 'Edebiyat';
 
-  const avgPagesPerHour = totalMinutes > 0 ? Math.round((totalPages / totalMinutes) * 60) : 34;
-  const streak = user?.streak || 14;
+  const rawSpeed = totalMinutes > 0 && totalPages > 0
+    ? Math.min(85, Math.max(18, Math.round((totalPages / totalMinutes) * 60)))
+    : 0;
+  const avgPagesPerHour = rawSpeed;
+  const streak = user?.streak ?? 0;
+
+  const isBrandNew = totalMinutes === 0 && readCount === 0 && readingList.length === 0;
+  const coachSummary = isBrandNew
+    ? `Henüz kaydedilmiş okuma seansın veya bitirdiğin kitap yok. İlk kitabını Keşfet’ten seçip okuma kronometresini başlattığında hızın ve kişisel analizlerin burada gerçek verilerle hesaplanacak.`
+    : streak > 0
+    ? `${streak} günlük okuma serinle düzenli ilerliyorsun. En yoğun ilgin "${topGenre}" türünde; ${avgPagesPerHour > 0 ? `saatlik ortalama okuma tempon ~${avgPagesPerHour} sayfa.` : 'okuma hızının hesaplanması için kronometreyle sayfa kaydetmeye devam et.'}`
+    : `Şu ana kadar ${totalMinutes} dk okuma ve ${readCount} tamamlanan kitap kaydın var. En yoğun ilgin "${topGenre}" türünde; her gün kısa bir seansla okuma serini başlatabilirsin.`;
 
   return {
     readCount,
@@ -652,21 +673,66 @@ export function analyzeReadingHabits(user, userBooks = [], books = [], readingSe
     totalMinutes,
     totalPages,
     topGenre,
-    avgPagesPerHour: Math.min(85, Math.max(18, avgPagesPerHour)),
+    avgPagesPerHour,
     streak,
     sessionsCount: readingSessions.filter(s => s.userId === user?.id).length,
-    coachSummary: `Harika bir istikrar! ${streak} günlük okuma serinle kulübün en düzenli okurları arasındasın. En yoğun ilgin "${topGenre}" türünde; saatlik ortalama okuma tempon ~${Math.min(85, Math.max(18, avgPagesPerHour))} sayfa.`,
+    coachSummary,
     nextChallenge:
       readingList.length > 0
         ? `Şu an okuduğun "${books.find(b => b.id === readingList[0].bookId)?.title || 'kitapta'}" günde 20 sayfa ile bu haftayı tamamlamayı hedefle!`
-        : 'Kütüphanenden 150-250 sayfalık yeni bir klasik seçip yeni 7 günlük seri başlat!'
+        : 'Kütüphanenden 150-250 sayfalık bir klasik seçip yeni 7 günlük seri başlat!'
   };
+}
+
+/**
+ * Anahtarsız Bulut RAG Yedek Motoru (Yalnızca yerel güven skoru 'low' olduğunda çağrılır)
+ */
+async function tryZeroKeyCloudRAG(systemPrompt, userPrompt, history = []) {
+  const cfg = getAIConfig();
+  if (cfg.provider === 'builtin') return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 6000);
+  try {
+    const recentHistory = Array.isArray(history)
+      ? history
+          .filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+          .slice(-4)
+      : [];
+    const strictPrompt = `${systemPrompt}\n\nKRİTİK KURAL: Eğer sorunun cevabı yukarıdaki gerçek verilerde yoksa ASLA özellik veya kitap uydurma; dürüstçe bilmediğini söyle ve kullanıcıyı ilgili menüye yönlendir. Kısa, net ve Türkçe yanıt ver.`;
+    const res = await fetch('https://text.pollinations.ai/openai', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: 'openai',
+        messages: [
+          { role: 'system', content: strictPrompt },
+          ...recentHistory.map(m => ({ role: m.role, content: m.text.slice(0, 600) })),
+          { role: 'user', content: userPrompt }
+        ],
+        temperature: 0.25
+      })
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content;
+    if (text && typeof text === 'string' && text.trim().length > 8) {
+      return { text: text.trim(), source: 'kenar-cloud-ai' };
+    }
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
  * Ana Kenar AI Sohbet Asistanı — Site Hakkındaki Her Soruyu & Katalog/Hesap Sorgusunu Yanıtlar
  */
 export async function askKenarAI(prompt, context = {}) {
+  const cfg = getAIConfig();
   const snapshot = buildSiteContextSnapshot(context);
   const localResult = answerSiteQuestionLocally(prompt, context, semanticSearchBooks);
   const matchedBooks = localResult.recommendedBooks || [];
@@ -687,8 +753,37 @@ export async function askKenarAI(prompt, context = {}) {
         'Şu anki okuma istatistiklerim ne?',
         'Kısa ve hüzünlü bir klasik öner'
       ],
-      mode: live.source
+      mode: live.source,
+      confidence: 'high'
     };
+  }
+
+  // Yerleşik motor yüksek güvenle eşleştiyse deterministik ve anında yanıt ver
+  if (localResult.confidence === 'high') {
+    return localResult;
+  }
+
+  // Düşük güvende ve çevrimdışı mod seçili değilse anahtarsız bulut RAG dene
+  if (cfg.provider !== 'builtin') {
+    const cloud = await tryZeroKeyCloudRAG(
+      buildLLMSystemPrompt(snapshot, []),
+      prompt,
+      context.conversationHistory || []
+    );
+    if (cloud?.text) {
+      return {
+        reply: cloud.text,
+        recommendedBooks: [],
+        actions: localResult.actions || [],
+        followUps: localResult.followUps || [
+          'Bu sitede neler yapabilirim?',
+          'Şu anki okuma durumum ne?',
+          'Aktif kitap odaları neler?'
+        ],
+        mode: 'kenar-cloud-ai',
+        confidence: 'medium'
+      };
+    }
   }
 
   return localResult;

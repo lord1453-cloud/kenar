@@ -22,49 +22,74 @@ export const StatsView = ({ targetUserId }) => {
     users, 
     userBooks, 
     books, 
+    readingSessions,
     formatDuration 
   } = useApp();
 
-  const activeUserId = targetUserId || currentUser.id;
+  const activeUserId = targetUserId || currentUser?.id;
   const user = users.find(u => u.id === activeUserId) || currentUser;
 
   // Calculate statistics
-  const userBookList = userBooks.filter(ub => ub.userId === activeUserId);
-  const readBooks = userBookList.filter(ub => ub.status === 'read');
+  const userBookList = (userBooks || []).filter(ub => ub.userId === activeUserId);
+  const readBooks = userBookList.filter(ub => ub.status === 'read' || ub.status === 'completed');
+  const userSessions = (readingSessions || []).filter(s => s.userId === activeUserId);
 
-  const totalBooksRead = readBooks.length;
-  
   // Total pages
   const totalPagesRead = userBookList.reduce((acc, ub) => {
     const book = books.find(b => b.id === ub.bookId);
     if (!book) return acc;
-    if (ub.status === 'read') return acc + book.pages;
+    if (ub.status === 'read' || ub.status === 'completed') return acc + book.pages;
     if (ub.status === 'reading') return acc + (ub.currentPage || 0);
     return acc;
   }, 0);
 
-  // Reading Time Calculations
-  const totalSeconds = user.totalReadingSeconds || 174960;
-  const todaySeconds = user.todayReadingSeconds || 1560;
-  const weekSeconds = Math.round(totalSeconds * 0.18); // ~8 hours this week
-  const monthSeconds = Math.round(totalSeconds * 0.42); // ~20 hours this month
-  const longestSessionMinutes = 74; // 1 hr 14 min
+  // Reading Time Calculations (strictly real user data — 0 for brand-new accounts)
+  const totalSeconds = user?.totalReadingSeconds ?? 0;
+  const todaySeconds = user?.todayReadingSeconds ?? 0;
+  const now = new Date();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
 
-  const streakDays = user.streak || 14;
-  const readingGoal = user.readingGoal || 30;
-  const goalPercentage = Math.min(100, Math.round((Math.max(readBooks.length, 6) / readingGoal) * 100));
+  const sessionWeekSeconds = userSessions
+    .filter(s => s.date && new Date(s.date) >= sevenDaysAgo)
+    .reduce((acc, s) => acc + (s.durationSeconds || 0), 0);
+  const sessionMonthSeconds = userSessions
+    .filter(s => s.date && new Date(s.date) >= thirtyDaysAgo)
+    .reduce((acc, s) => acc + (s.durationSeconds || 0), 0);
 
-  // Daily Reading Time Bar Chart representation (Last 7 days)
-  const dailyReadingTimes = [
-    { day: 'Pzt', minutes: 45 },
-    { day: 'Sal', minutes: 30 },
-    { day: 'Çar', minutes: 40 },
-    { day: 'Per', minutes: 25 },
-    { day: 'Cum', minutes: 50 },
-    { day: 'Cmt', minutes: 60 },
-    { day: 'Paz', minutes: Math.round(todaySeconds / 60) },
-  ];
-  const maxDayMinutes = Math.max(...dailyReadingTimes.map(d => d.minutes), 60);
+  const weekSeconds = sessionWeekSeconds > 0 ? sessionWeekSeconds : todaySeconds;
+  const monthSeconds = sessionMonthSeconds > 0 ? sessionMonthSeconds : weekSeconds;
+  const longestSessionMinutes = userSessions.length > 0
+    ? Math.max(...userSessions.map(s => Math.round((s.durationSeconds || 0) / 60)))
+    : Math.round(todaySeconds / 60);
+
+  const streakDays = user?.streak ?? 0;
+  const readingGoal = user?.readingGoal || 30;
+  const goalPercentage = Math.min(100, Math.round((readBooks.length / readingGoal) * 100));
+
+  // Daily Reading Time Bar Chart (strictly from real weeklyStreak / sessions)
+  const dayNames = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+  const weeklyMap = {};
+  (user?.weeklyStreak || []).forEach(entry => {
+    if (entry?.day) {
+      weeklyMap[entry.day] = Number(entry.minutes) || 0;
+    }
+  });
+  const dailyReadingTimes = dayNames.map((day, idx) => {
+    const jsWeekdayIndex = idx === 6 ? 0 : idx + 1;
+    const matchedSessionSec = userSessions
+      .filter(s => {
+        if (!s.date) return false;
+        const d = new Date(s.date);
+        return d >= sevenDaysAgo && d.getDay() === jsWeekdayIndex;
+      })
+      .reduce((acc, s) => acc + (s.durationSeconds || 0), 0);
+    const mins = matchedSessionSec > 0
+      ? Math.round(matchedSessionSec / 60)
+      : (weeklyMap[day] ?? 0);
+    return { day, minutes: mins };
+  });
+  const maxDayMinutes = Math.max(...dailyReadingTimes.map(d => d.minutes), 30);
 
   // Genre distribution
   const genreCounts = {};
@@ -107,7 +132,7 @@ export const StatsView = ({ targetUserId }) => {
               {formatDuration(todaySeconds)}
             </div>
             <span style={{ fontSize: '0.75rem', color: 'var(--color-primary)', fontWeight: 600 }}>
-              Hedef: {user.todayGoalMinutes || 30} dakika
+              Hedef: {user?.todayGoalMinutes || 30} dakika · {streakDays} gün seri
             </span>
           </div>
 
@@ -174,7 +199,7 @@ export const StatsView = ({ targetUserId }) => {
 
           <div className="month-columns-chart" style={{ height: '170px' }}>
             {dailyReadingTimes.map(item => {
-              const heightPercent = Math.max(18, Math.round((item.minutes / maxDayMinutes) * 100));
+              const heightPercent = item.minutes > 0 ? Math.max(12, Math.round((item.minutes / maxDayMinutes) * 100)) : 4;
               return (
                 <div key={item.day} className="month-col">
                   <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-primary)' }}>

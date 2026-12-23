@@ -1,6 +1,7 @@
 import React from 'react';
 import { Home, Search, PlusSquare, BookOpen } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const BottomNav = () => {
   const { activeTab, setActiveTab, setViewingUserId, setIsCreatePostOpen, currentUser } = useApp();
@@ -17,9 +18,7 @@ export const BottomNav = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const avatarUrl =
-    currentUser?.avatar ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80';
+  const avatarUrl = getUserAvatar(currentUser);
 
   return (
     <nav className="ig-bottom-nav" aria-label="Alt Navigasyon">

@@ -20,6 +20,7 @@ import {
 import { useApp } from '../../context/AppContext';
 import { BookCover } from '../common/BookCover';
 import { generatePostAIInsight } from '../../services/aiService';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const PostCard = ({ post }) => {
   const {
@@ -52,7 +53,7 @@ export const PostCard = ({ post }) => {
   const author = users.find(u => u.id === post.userId) || {
     fullName: 'Anonim Okur',
     username: 'anonim',
-    avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&h=100&q=80'
+    avatar: ''
   };
 
   const attachedBook = post.bookId ? books.find(b => b.id === post.bookId) : null;
@@ -182,10 +183,7 @@ export const PostCard = ({ post }) => {
             title={authorStory ? 'Hikayeyi izle' : author.fullName}
           >
             <img
-              src={
-                author.avatar ||
-                'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80'
-              }
+              src={getUserAvatar(author)}
               alt={author.fullName}
               style={{ filter: author.isBlurred ? 'blur(5px)' : 'none' }}
             />

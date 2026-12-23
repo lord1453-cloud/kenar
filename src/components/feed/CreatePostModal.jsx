@@ -4,6 +4,7 @@ import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
 import { AESTHETIC_BACKDROPS } from '../../data/richContentData';
 import { generatePostWithAI, detectSpoilerRisk } from '../../services/aiService';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const CreatePostModal = () => {
   const {
@@ -109,7 +110,7 @@ export const CreatePostModal = () => {
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <img
-              src={currentUser?.avatar}
+              src={getUserAvatar(currentUser)}
               alt={currentUser?.fullName}
               style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }}
             />

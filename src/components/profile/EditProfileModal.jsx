@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Camera, BookOpen, Quote, Target, Check, Upload, AlertTriangle, ShieldCheck, RefreshCw } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { useApp } from '../../context/AppContext';
+import { generateInitialsAvatar, getUserAvatar } from '../../utils/avatarUtils';
 
 export const SAMPLE_AVATARS = [
   { id: 'av-1', url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80', label: 'Edebi Portre' },
@@ -34,8 +35,8 @@ export const EditProfileModal = () => {
       setFullName(currentUser.fullName || '');
       setUsername(currentUser.username || '');
       setBio(currentUser.bio || '');
-      setMotto(currentUser.motto || 'Sakin okumalar ve kenar notları.');
-      setAvatar(currentUser.avatar || SAMPLE_AVATARS[0].url);
+      setMotto(currentUser.motto || '');
+      setAvatar(getUserAvatar(currentUser));
       setCustomAvatarUrl('');
       setIsBlurred(Boolean(currentUser.isBlurred));
       setBlurReason(currentUser.blurReason || '');
@@ -191,6 +192,19 @@ export const EditProfileModal = () => {
             <button
               type="button"
               className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setAvatar(generateInitialsAvatar(fullName, username));
+                setCustomAvatarUrl('');
+                setIsBlurred(false);
+                setBlurReason('');
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem' }}
+            >
+              <span>Baş Harf Avatarını Kullan</span>
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
               onClick={() => fileInputRef.current?.click()}
               style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}
               disabled={isScanning}
@@ -204,7 +218,7 @@ export const EditProfileModal = () => {
             {/* Fotoğraf Önizleme */}
             <div style={{ position: 'relative' }}>
               <img 
-                src={customAvatarUrl.trim() || avatar} 
+                src={customAvatarUrl.trim() || avatar || generateInitialsAvatar(fullName, username)} 
                 alt={fullName} 
                 style={{ 
                   width: '80px', 

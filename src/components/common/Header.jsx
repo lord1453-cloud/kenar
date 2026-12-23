@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { KenarLogo } from './KenarLogo';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const Header = () => {
   const {
@@ -147,10 +148,7 @@ export const Header = () => {
             title="Profilim"
           >
             <img
-              src={
-                currentUser?.avatar ||
-                'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'
-              }
+              src={getUserAvatar(currentUser)}
               alt={currentUser?.fullName || 'Profil'}
               style={{
                 width: '32px',

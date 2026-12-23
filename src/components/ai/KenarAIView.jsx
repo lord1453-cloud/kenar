@@ -29,8 +29,10 @@ import {
 const MODE_LABELS = {
   'kenar-site-ai': 'Kenar Site Zekası',
   'kenar-semantic-ai': 'Kenar Site Zekası',
+  'kenar-cloud-ai': 'Kenar Bulut AI',
   gemini: 'Google Gemini',
   openai: 'OpenAI',
+  groq: 'Groq (Llama 3.3)',
   'server-gemini': 'Sunucu Gemini',
   'server-openai': 'Sunucu OpenAI',
   'server-ai': 'Sunucu AI'
@@ -362,9 +364,11 @@ export const KenarAIView = () => {
 
   const handleProviderChange = (nextProvider) => {
     setAiProvider(nextProvider);
-    if (nextProvider === 'openai' && (!aiModel || aiModel.startsWith('gemini'))) {
+    if (nextProvider === 'openai' && (!aiModel || aiModel.startsWith('gemini') || aiModel.startsWith('llama'))) {
       setAiModel('gpt-4o-mini');
-    } else if (nextProvider === 'gemini' && (!aiModel || aiModel.startsWith('gpt'))) {
+    } else if (nextProvider === 'groq' && (!aiModel || aiModel.startsWith('gemini') || aiModel.startsWith('gpt'))) {
+      setAiModel('llama-3.3-70b-versatile');
+    } else if (nextProvider === 'gemini' && (!aiModel || aiModel.startsWith('gpt') || aiModel.startsWith('llama'))) {
       setAiModel('gemini-2.0-flash');
     }
   };
@@ -808,7 +812,9 @@ export const KenarAIView = () => {
               </div>
               <div style={{ padding: '12px', borderRadius: '12px', background: 'var(--ig-surface-alt)' }}>
                 <div style={{ fontSize: '11.5px', color: 'var(--ig-text-2)' }}>Okuma Hızı</div>
-                <div style={{ fontSize: '20px', fontWeight: 800 }}>~{habitReport.avgPagesPerHour} sf/sa</div>
+                <div style={{ fontSize: '20px', fontWeight: 800 }}>
+                  {habitReport.avgPagesPerHour > 0 ? `~${habitReport.avgPagesPerHour} sf/sa` : '0 sf/sa'}
+                </div>
               </div>
             </div>
             <div style={{ padding: '12px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.28)', fontSize: '13px', fontWeight: 600 }}>
@@ -930,9 +936,10 @@ export const KenarAIView = () => {
           <div>
             <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>Sağlayıcı Modu</label>
             <select value={aiProvider} onChange={(e) => handleProviderChange(e.target.value)} style={{ width: '100%' }}>
-              <option value="auto">Otomatik (Anahtar varsa Canlı LLM, yoksa Yerleşik Kenar AI)</option>
+              <option value="auto">Otomatik (Anahtar varsa Canlı LLM, yoksa Yerleşik + Bulut Yedek)</option>
               <option value="gemini">Google Gemini API</option>
               <option value="openai">OpenAI API</option>
+              <option value="groq">Groq API (Hızlı & Ücretsiz Katman)</option>
               <option value="builtin">Yalnızca Yerleşik Çevrimdışı Kenar AI</option>
             </select>
           </div>
@@ -952,7 +959,7 @@ export const KenarAIView = () => {
             <label style={{ display: 'block', fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>Model Adı</label>
             <input
               type="text"
-              placeholder="gemini-2.0-flash veya gpt-4o-mini"
+              placeholder="gemini-2.0-flash, gpt-4o-mini veya llama-3.3-70b-versatile"
               value={aiModel}
               onChange={(e) => setAiModel(e.target.value)}
               style={{ width: '100%' }}

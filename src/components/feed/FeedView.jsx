@@ -13,6 +13,7 @@ import { useApp } from '../../context/AppContext';
 import { PostCard } from './PostCard';
 import { StoryViewerModal } from './StoryViewerModal';
 import { CreateStoryModal } from './CreateStoryModal';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const FeedView = () => {
   const {
@@ -69,10 +70,10 @@ export const FeedView = () => {
 
   const currentReadingUB = (userBooks || []).find(ub => ub.userId === currentUser?.id && ub.status === 'reading');
   const currentReadingBook = currentReadingUB
-    ? books.find(b => b.id === currentReadingUB.bookId)
-    : books[0];
+    ? books.find(b => b.id === currentReadingUB.bookId) || null
+    : null;
 
-  const todayMinutes = Math.round((currentUser?.todayReadingSeconds || 1560) / 60);
+  const todayMinutes = Math.round((currentUser?.todayReadingSeconds ?? 0) / 60);
   const goalMinutes = currentUser?.todayGoalMinutes || 30;
   const goalPct = Math.min(100, Math.round((todayMinutes / goalMinutes) * 100));
 
@@ -91,10 +92,7 @@ export const FeedView = () => {
             <div className="ig-story-ring">
               <div className="ig-story-inner">
                 <img
-                  src={
-                    currentUser?.avatar ||
-                    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'
-                  }
+                  src={getUserAvatar(currentUser)}
                   alt="Hikayen"
                   className="ig-story-avatar"
                 />
@@ -128,10 +126,7 @@ export const FeedView = () => {
                 <div className={`ig-story-ring ${ringClass}`}>
                   <div className="ig-story-inner">
                     <img
-                      src={
-                        stUser?.avatar ||
-                        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'
-                      }
+                      src={getUserAvatar(stUser || { fullName: story.label, username: story.label })}
                       alt={story.label}
                       className="ig-story-avatar"
                     />
@@ -196,10 +191,7 @@ export const FeedView = () => {
           }}
         >
           <img
-            src={
-              currentUser?.avatar ||
-              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&h=150&q=80'
-            }
+            src={getUserAvatar(currentUser)}
             alt={currentUser?.fullName || 'Kullanıcı'}
             style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }}
           />
@@ -267,7 +259,7 @@ export const FeedView = () => {
             onClick={() => handleOpenProfile(currentUser?.id)}
           >
             <img
-              src={currentUser?.avatar}
+              src={getUserAvatar(currentUser)}
               alt={currentUser?.fullName}
               style={{ width: '46px', height: '46px', borderRadius: '50%', objectFit: 'cover' }}
             />
@@ -345,7 +337,7 @@ export const FeedView = () => {
               Bugünkü Okuma
             </span>
             <span style={{ fontSize: '12px', fontWeight: 700, color: '#10b981' }}>
-              {currentUser?.streak || 14} gün seri
+              {currentUser?.streak ?? 0} gün seri
             </span>
           </div>
 
@@ -356,7 +348,7 @@ export const FeedView = () => {
             <div style={{ width: `${goalPct}%`, height: '100%', background: 'linear-gradient(90deg, #f59e0b, #10b981)' }} />
           </div>
 
-          {currentReadingBook && (
+          {currentReadingBook ? (
             <button
               onClick={() => startTimer(currentReadingBook.id)}
               style={{
@@ -376,6 +368,28 @@ export const FeedView = () => {
             >
               {timerState?.isRunning ? <Clock size={14} color="#10b981" /> : <Play size={14} fill="currentColor" />}
               <span>{currentReadingBook.title} — Sayaç Başlat</span>
+            </button>
+          ) : (
+            <button
+              onClick={() => setActiveTab('research')}
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: '10px',
+                background: 'var(--ig-surface-alt)',
+                border: '1px solid var(--ig-border)',
+                color: 'var(--ig-text)',
+                fontSize: '12.5px',
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                cursor: 'pointer'
+              }}
+            >
+              <BookOpen size={14} />
+              <span>Keşfet&apos;ten İlk Kitabını Seç</span>
             </button>
           )}
         </div>
@@ -404,7 +418,7 @@ export const FeedView = () => {
                     onClick={() => handleOpenProfile(u.id)}
                   >
                     <img
-                      src={u.avatar}
+                      src={getUserAvatar(u)}
                       alt={u.fullName}
                       style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
                     />

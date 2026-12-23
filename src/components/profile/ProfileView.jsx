@@ -11,7 +11,6 @@ import {
   Grid,
   Folder,
   ArrowLeft,
-  Sparkles,
   Bookmark,
   Heart,
   MessageCircle,
@@ -22,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { BookCover } from '../common/BookCover';
+import { getUserAvatar } from '../../utils/avatarUtils';
 import { ReadingGoalCalendar } from './ReadingGoalCalendar';
 import { FollowListModal } from './FollowListModal';
 import { PostCard } from '../feed/PostCard';
@@ -62,7 +62,6 @@ export const ProfileView = () => {
   // Instagram Profil Sekmeleri: 'posts' | 'shelves' | 'books' | 'calendar' | 'saved'
   const [activeSubTab, setActiveSubTab] = useState('posts');
   const [selectedGridPost, setSelectedGridPost] = useState(null);
-  const [showBetaSwitcher, setShowBetaSwitcher] = useState(false);
 
   const [followModal, setFollowModal] = useState({
     isOpen: false,
@@ -100,9 +99,7 @@ export const ProfileView = () => {
   const savedPosts = (posts || []).filter(p => (savedPostIds || []).includes(p.id));
   const userStory = (stories || []).find(s => s.userId === targetUser?.id);
 
-  const avatarUrl =
-    targetUser?.avatar ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&h=300&q=80';
+  const avatarUrl = getUserAvatar(targetUser);
 
   const getRoleBadge = () => {
     if (targetUser?.role === 'founder') {
@@ -158,9 +155,9 @@ export const ProfileView = () => {
 
   return (
     <div className="ig-profile-wrap">
-      {/* Üst Profil Gezici Bar (Kompakt Açılır) */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', gap: '10px', flexWrap: 'wrap' }}>
-        {!isOwnProfile ? (
+      {/* Üst Dönüş Çubuğu */}
+      {!isOwnProfile && (
+        <div style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'center', marginBottom: '14px' }}>
           <button
             className="btn btn-secondary btn-sm"
             onClick={() => setViewingUserId(null)}
@@ -168,49 +165,6 @@ export const ProfileView = () => {
           >
             <ArrowLeft size={15} /> Kendi Profilime Dön
           </button>
-        ) : (
-          <span />
-        )}
-
-        <button
-          onClick={() => setShowBetaSwitcher(p => !p)}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            padding: '5px 12px',
-            borderRadius: '999px',
-            border: '1px solid var(--ig-border)',
-            background: 'var(--ig-elevated)',
-            color: 'var(--ig-text-2)',
-            fontSize: '12px',
-            fontWeight: 600,
-            cursor: 'pointer'
-          }}
-        >
-          <Sparkles size={13} color="#6366f1" />
-          <span>{showBetaSwitcher ? 'Profil Geçicisini Gizle' : 'Hızlı Profil İncele'}</span>
-        </button>
-      </div>
-
-      {showBetaSwitcher && (
-        <div className="profile-beta-switcher-box" style={{ marginBottom: '20px' }}>
-          <div className="profile-beta-scroll-row">
-            {(users || []).map(u => (
-              <button
-                key={u.id}
-                className={`profile-beta-user-pill ${targetUser?.id === u.id ? 'active' : ''}`}
-                onClick={() => setViewingUserId(u.id)}
-              >
-                <img
-                  src={u.avatar}
-                  alt={u.fullName}
-                  style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover' }}
-                />
-                <span>{u.username}</span>
-              </button>
-            ))}
-          </div>
         </div>
       )}
 
@@ -349,14 +303,14 @@ export const ProfileView = () => {
               </div>
             )}
             <div style={{ marginTop: '3px', color: 'var(--ig-text)' }}>
-              {targetUser?.bio || 'Sakin okumalar ve kenar notları.'}
+              {targetUser?.bio || (isOwnProfile ? 'Henüz biyografi eklenmedi. Profili Düzenle ile kendinizi tanıtabilirsiniz.' : 'Biyografi eklenmemiş.')}
             </div>
             <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '8px', fontSize: '12px', color: 'var(--ig-text-2)' }}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '3px 9px', borderRadius: '999px', background: 'var(--ig-surface-alt)' }}>
-                <Flame size={12} color="#f59e0b" /> {targetUser?.streak || 14} gün seri
+                <Flame size={12} color="#f59e0b" /> {targetUser?.streak ?? 0} gün seri
               </span>
               <span style={{ padding: '3px 9px', borderRadius: '999px', background: 'var(--ig-surface-alt)' }}>
-                ⏱️ {formatReadingDuration(targetUser?.totalReadingSeconds || 174960)} okuma
+                ⏱️ {formatReadingDuration(targetUser?.totalReadingSeconds ?? 0)} okuma
               </span>
               {targetUser?.favoriteGenre && (
                 <span style={{ padding: '3px 9px', borderRadius: '999px', background: 'var(--ig-surface-alt)' }}>

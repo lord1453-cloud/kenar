@@ -4,10 +4,12 @@ import { useApp } from '../../context/AppContext';
 import { BookCover } from '../common/BookCover';
 
 export const ReadingGoalCalendar = ({ user }) => {
-  const { books, userBooks, readingCalendarLogs, logCalendarReading, deleteCalendarReading, showToast } = useApp();
+  const { currentUser, books, userBooks, readingCalendarLogs, logCalendarReading, deleteCalendarReading } = useApp();
+
+  const targetUserId = user?.id || currentUser?.id;
 
   const [selectedDay, setSelectedDay] = useState(null);
-  const [logBookId, setLogBookId] = useState(books[0]?.id || '');
+  const [logBookId, setLogBookId] = useState('');
   const [bookInputText, setBookInputText] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [logPages, setLogPages] = useState('25');
@@ -16,10 +18,17 @@ export const ReadingGoalCalendar = ({ user }) => {
 
   const suggestionRef = useRef(null);
 
-  // Mevcut ay: Eylül 2026 (30 gün)
-  const currentMonthName = 'Eylül 2026';
-  const daysInMonth = 30;
-  const startDayOffset = 1; // Salı başlangıcı
+  // Gerçek mevcut ay
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  const currentMonthIdx = now.getMonth();
+  const monthPrefix = `${currentYear}-${String(currentMonthIdx + 1).padStart(2, '0')}`;
+  const rawMonthName = now.toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+  const currentMonthName = rawMonthName.charAt(0).toLocaleUpperCase('tr-TR') + rawMonthName.slice(1);
+  const monthLabel = now.toLocaleDateString('tr-TR', { month: 'long' });
+  const daysInMonth = new Date(currentYear, currentMonthIdx + 1, 0).getDate();
+  const startDayOffset = (new Date(currentYear, currentMonthIdx, 1).getDay() + 6) % 7;
+  const todayDayNum = now.getDate();
 
   // Kitaplara göre tema renk paleti (Doküman Paragraf 25)
   const bookColorMap = {
@@ -34,8 +43,10 @@ export const ReadingGoalCalendar = ({ user }) => {
   };
 
   const getLogForDay = (dayNum) => {
-    const dateStr = `2026-09-${dayNum.toString().padStart(2, '0')}`;
-    return (readingCalendarLogs || []).find(l => l.date === dateStr);
+    const dateStr = `${monthPrefix}-${dayNum.toString().padStart(2, '0')}`;
+    return (readingCalendarLogs || []).find(
+      l => l.date === dateStr && (l.userId || 'user-1') === targetUserId
+    );
   };
 
   const handleDayClick = (dayNum) => {
@@ -48,7 +59,8 @@ export const ReadingGoalCalendar = ({ user }) => {
       setLogPages((existing.pagesRead || 30).toString());
       setLogNote(existing.note || '');
     } else {
-      const defaultBook = books[0];
+      const readingUB = (userBooks || []).find(ub => ub.userId === targetUserId && ub.status === 'reading');
+      const defaultBook = readingUB ? books.find(b => b.id === readingUB.bookId) || null : null;
       setLogBookId(defaultBook ? defaultBook.id : '');
       setBookInputText(defaultBook ? defaultBook.title : '');
       setLogPages('30');
@@ -73,7 +85,7 @@ export const ReadingGoalCalendar = ({ user }) => {
   const handleSaveLog = (e) => {
     e.preventDefault();
     if (!selectedDay) return;
-    const dateStr = `2026-09-${selectedDay.toString().padStart(2, '0')}`;
+    const dateStr = `${monthPrefix}-${selectedDay.toString().padStart(2, '0')}`;
 
     // Eğer yazılan isim mevcut bir kitapla eşleşiyorsa id'sini al
     const matchedBook = (books || []).find(b => b.title.toLowerCase() === bookInputText.trim().toLowerCase());
@@ -91,8 +103,8 @@ export const ReadingGoalCalendar = ({ user }) => {
 
   const handleDeleteLog = () => {
     if (!selectedDay) return;
-    const dateStr = `2026-09-${selectedDay.toString().padStart(2, '0')}`;
-    if (window.confirm(`${selectedDay} Eylül tarihindeki okuma kaydını silmek istiyor musunuz?`)) {
+    const dateStr = `${monthPrefix}-${selectedDay.toString().padStart(2, '0')}`;
+    if (window.confirm(`${selectedDay} ${monthLabel} tarihindeki okuma kaydını silmek istiyor musunuz?`)) {
       deleteCalendarReading(dateStr);
       setIsModalOpen(false);
     }
@@ -120,7 +132,7 @@ export const ReadingGoalCalendar = ({ user }) => {
 
         <button 
           className="btn btn-secondary btn-sm"
-          onClick={() => handleDayClick(new Date().getDate() || 6)}
+          onClick={() => handleDayClick(todayDayNum)}
           style={{ fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
         >
           <Plus size={14} />
@@ -148,14 +160,14 @@ export const ReadingGoalCalendar = ({ user }) => {
           const log = getLogForDay(dayNum);
           const matchedBook = log?.bookId ? books.find(b => b.id === log.bookId) : null;
           const bookColor = log?.bookId && bookColorMap[log.bookId] ? bookColorMap[log.bookId] : { bg: '#F6D883', text: '#191919' };
-          const isToday = dayNum === 6;
+          const isToday = dayNum === todayDayNum;
 
           return (
             <div
               key={dayNum}
               className={`calendar-day-cell ${log ? 'has-read' : ''} ${isToday ? 'is-today' : ''}`}
               onClick={() => handleDayClick(dayNum)}
-              title={log ? `${dayNum} Eylül: ${log.pagesRead} sayfa okundu (${log.customBookTitle || matchedBook?.title || 'Kayıt'})` : `${dayNum} Eylül: Okuma kaydı eklemek için tıkla`}
+              title={log ? `${dayNum} ${monthLabel}: ${log.pagesRead} sayfa okundu (${log.customBookTitle || matchedBook?.title || 'Kayıt'})` : `${dayNum} ${monthLabel}: Okuma kaydı eklemek için tıkla`}
             >
               <span className="cal-day-num">{dayNum}</span>
 
@@ -197,7 +209,7 @@ export const ReadingGoalCalendar = ({ user }) => {
             <div className="modal-header">
               <h3 style={{ margin: 0, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <CalendarIcon size={18} color="var(--color-primary)" />
-                {selectedDay} Eylül Okuma Kaydı
+                {selectedDay} {monthLabel} Okuma Kaydı
               </h3>
               <button className="btn btn-ghost btn-sm" onClick={() => setIsModalOpen(false)}>✕</button>
             </div>

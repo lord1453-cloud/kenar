@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   ShieldCheck,
   KeyRound,
@@ -13,18 +13,31 @@ import {
   EyeOff,
   BookOpen,
   AtSign,
-  Target
+  Target,
+  Mail,
+  Settings,
+  ArrowLeft,
+  Upload,
+  RefreshCw
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { api } from '../../services/api';
 import { GENRES } from '../../data/genres';
 import { evaluatePasswordStrength } from '../../services/securityService';
+import { generateInitialsAvatar } from '../../utils/avatarUtils';
+import {
+  getEmailServiceConfig,
+  saveEmailServiceConfig,
+  requestEmailVerification,
+  verifyEmailCode
+} from '../../services/emailVerificationService';
 import { KenarLogo } from '../common/KenarLogo';
 
 export const ClosedBetaGateModal = () => {
   const {
     isBetaUnlocked,
     currentUser,
+    checkRegistrationAvailability,
     registerUser,
     loginUser,
     betaStatus
@@ -32,6 +45,7 @@ export const ClosedBetaGateModal = () => {
 
   const isRestrictedBeta = Boolean(betaStatus?.restrictedMode);
   const [tab, setTab] = useState('register'); // 'register' | 'login' | 'apply'
+  const [regStep, setRegStep] = useState('details'); // 'details' | 'verify'
 
   // 1. Detaylı Normal Kayıt Formu State'leri
   const [registerData, setRegisterData] = useState({
@@ -45,11 +59,29 @@ export const ClosedBetaGateModal = () => {
     favoriteGenre: 'Roman',
     readingGoal: '24',
     bio: '',
-    inviteCode: ''
+    inviteCode: '',
+    avatar: ''
   });
   const [showRegPass, setShowRegPass] = useState(false);
   const [registerError, setRegisterError] = useState('');
   const [registerLoading, setRegisterLoading] = useState(false);
+  const avatarFileRef = useRef(null);
+
+  // 1b. E-posta Doğrulama (OTP) State'leri
+  const [otpCode, setOtpCode] = useState('');
+  const [verificationMeta, setVerificationMeta] = useState(null);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [showEmailConfig, setShowEmailConfig] = useState(false);
+  const [emailCfg, setEmailCfg] = useState(() => getEmailServiceConfig());
+  const [emailCfgSaved, setEmailCfgSaved] = useState('');
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const t = setInterval(() => {
+      setResendCooldown(prev => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [resendCooldown]);
 
   // 2. Giriş Formu State'leri (Demo butonları ve sabit şifreler kaldırıldı)
   const [loginEmail, setLoginEmail] = useState('');
@@ -73,6 +105,22 @@ export const ClosedBetaGateModal = () => {
   const passStrength = evaluatePasswordStrength(registerData.password);
   const strengthColors = ['#ef4444', '#ef4444', '#f59e0b', '#3b82f6', '#10b981', '#10b981'];
 
+  const liveAvatarPreview =
+    registerData.avatar ||
+    generateInitialsAvatar(`${registerData.firstName} ${registerData.lastName}`.trim(), registerData.username);
+
+  const handleAvatarUpload = (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      if (typeof ev.target?.result === 'string') {
+        setRegisterData(p => ({ ...p, avatar: ev.target.result }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     setRegisterError('');
@@ -82,9 +130,9 @@ export const ClosedBetaGateModal = () => {
       return;
     }
 
-    const cleanUsername = registerData.username.trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
-    if (registerData.username.trim() && cleanUsername.length < 3) {
-      setRegisterError('Kullanıcı adı en az 3 karakter olmalı (sadece harf, rakam ve _).');
+    const cleanUsername = registerData.username.trim().toLowerCase();
+    if (!cleanUsername || !/^[a-z0-9_.]{3,24}$/.test(cleanUsername)) {
+      setRegisterError('Kullanıcı adı zorunludur (3–24 karakter; küçük harf, rakam, nokta veya alt çizgi).');
       return;
     }
 
@@ -119,26 +167,100 @@ export const ClosedBetaGateModal = () => {
       return;
     }
 
+    const avail = checkRegistrationAvailability({
+      email: registerData.email.trim(),
+      username: cleanUsername
+    });
+    if (!avail.ok) {
+      setRegisterError(avail.error);
+      return;
+    }
+
     setRegisterLoading(true);
     try {
+      const sent = await requestEmailVerification({
+        email: avail.normalizedEmail,
+        fullName: `${registerData.firstName.trim()} ${registerData.lastName.trim()}`
+      });
+      if (!sent.ok) {
+        setRegisterError(sent.error || 'Doğrulama kodu gönderilemedi.');
+        return;
+      }
+      setVerificationMeta(sent);
+      setOtpCode('');
+      setResendCooldown(sent.retryAfterSeconds || 45);
+      setRegStep('verify');
+    } catch {
+      setRegisterError('Doğrulama kodu gönderilirken hata oluştu.');
+    } finally {
+      setRegisterLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    if (resendCooldown > 0) return;
+    setRegisterError('');
+    setRegisterLoading(true);
+    try {
+      const sent = await requestEmailVerification({
+        email: registerData.email.trim(),
+        fullName: `${registerData.firstName.trim()} ${registerData.lastName.trim()}`
+      });
+      if (!sent.ok) {
+        setRegisterError(sent.error || 'Kod yeniden gönderilemedi.');
+        return;
+      }
+      setVerificationMeta(sent);
+      setResendCooldown(sent.retryAfterSeconds || 45);
+    } finally {
+      setRegisterLoading(false);
+    }
+  };
+
+  const handleSaveEmailConfig = () => {
+    const saved = saveEmailServiceConfig(emailCfg);
+    setEmailCfg(saved);
+    setEmailCfgSaved(saved.configured ? 'EmailJS ayarları kaydedildi.' : 'Ayarlar temizlendi (sanal gelen kutusu modu).');
+    setTimeout(() => setEmailCfgSaved(''), 3000);
+  };
+
+  const handleVerifyAndRegister = async (e) => {
+    e.preventDefault();
+    setRegisterError('');
+    setRegisterLoading(true);
+    try {
+      const vRes = await verifyEmailCode({
+        email: registerData.email.trim(),
+        code: otpCode.trim()
+      });
+      if (!vRes.ok) {
+        setRegisterError(vRes.error || 'Doğrulama kodu hatalı.');
+        return;
+      }
+
+      const ageNum = parseInt(registerData.age, 10);
+      const cleanUsername = registerData.username.trim().toLowerCase();
       const res = await registerUser({
         firstName: registerData.firstName.trim(),
         lastName: registerData.lastName.trim(),
-        username: cleanUsername || undefined,
+        username: cleanUsername,
         age: ageNum,
         email: registerData.email.trim(),
         password: registerData.password,
         favoriteGenre: registerData.favoriteGenre,
         readingGoal: parseInt(registerData.readingGoal, 10) || 24,
-        bio: registerData.bio.trim() || undefined,
-        inviteCode: registerData.inviteCode.trim().toUpperCase()
+        bio: registerData.bio.trim(),
+        avatar: registerData.avatar || '',
+        inviteCode: registerData.inviteCode.trim().toUpperCase(),
+        emailVerified: true,
+        emailVerifiedAt: vRes.verifiedAt
       });
 
       if (!res.success) {
         setRegisterError(res.error || 'Kayıt işlemi gerçekleştirilemedi.');
       }
     } catch {
-      setRegisterError('Kayıt sırasında bağlantı hatası oluştu.');
+      setRegisterError('Doğrulama veya kayıt sırasında hata oluştu.');
     } finally {
       setRegisterLoading(false);
     }
@@ -349,8 +471,8 @@ export const ClosedBetaGateModal = () => {
 
         {/* Form Alanları */}
         <div style={{ padding: '22px 24px 24px' }}>
-          {/* 1. DETAYLI NORMAL KAYIT FORMU */}
-          {tab === 'register' && (
+          {/* 1. DETAYLI NORMAL KAYIT FORMU (2 ADIMLI E-POSTA DOĞRULAMALI) */}
+          {tab === 'register' && regStep === 'details' && (
             <form onSubmit={handleRegisterSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               {registerError && (
                 <div
@@ -370,6 +492,42 @@ export const ClosedBetaGateModal = () => {
                   <span>{registerError}</span>
                 </div>
               )}
+
+              {/* Kişisel Baş Harf Avatar Önizlemesi + İsteğe Bağlı Fotoğraf Yükleme */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '12px',
+                  padding: '10px 12px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: 'var(--bg-surface-elevated)',
+                  border: '1px solid var(--border-subtle)'
+                }}
+              >
+                <img
+                  src={liveAvatarPreview}
+                  alt="Profil önizlemesi"
+                  style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover', border: '2px solid var(--color-primary)', flexShrink: 0 }}
+                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                    Size Özel Profil Avatarı
+                  </div>
+                  <div style={{ fontSize: '0.73rem', color: 'var(--text-dim)' }}>
+                    Rastgele stok fotoğraf atanmaz. Baş harfleriniz kullanılır veya kendi fotoğrafınızı seçebilirsiniz.
+                  </div>
+                </div>
+                <input type="file" ref={avatarFileRef} accept="image/*" style={{ display: 'none' }} onChange={handleAvatarUpload} />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => avatarFileRef.current?.click()}
+                  style={{ fontSize: '0.74rem', padding: '6px 9px', whiteSpace: 'nowrap' }}
+                >
+                  <Upload size={13} /> Fotoğraf Seç
+                </button>
+              </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
                 <div>
@@ -404,14 +562,15 @@ export const ClosedBetaGateModal = () => {
                 <div>
                   <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '4px', color: 'var(--text-main)' }}>
                     <AtSign size={12} style={{ display: 'inline', verticalAlign: 'middle', marginRight: '3px' }} />
-                    Kullanıcı Adı (İsteğe bağlı)
+                    Kullanıcı Adı *
                   </label>
                   <input
                     type="text"
                     placeholder="ornek_okur"
                     value={registerData.username}
-                    onChange={(e) => setRegisterData(p => ({ ...p, username: e.target.value }))}
+                    onChange={(e) => setRegisterData(p => ({ ...p, username: e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, '') }))}
                     style={{ width: '100%', padding: '9px 12px', fontSize: '0.88rem', borderRadius: 'var(--radius-sm)' }}
+                    required
                   />
                 </div>
                 <div>
@@ -583,18 +742,200 @@ export const ClosedBetaGateModal = () => {
                   marginTop: '4px'
                 }}
               >
-                <UserPlus size={17} />
-                <span>{registerLoading ? 'Hesap Şifreleniyor...' : 'Okur Hesabımı Oluştur'}</span>
+                <Mail size={17} />
+                <span>{registerLoading ? 'Onay Kodu Gönderiliyor...' : 'E-posta Onay Kodu Gönder'}</span>
               </button>
 
               <div style={{ fontSize: '0.75rem', color: 'var(--text-dim)', textAlign: 'center', lineHeight: 1.4 }}>
-                Parolanız PBKDF2-HMAC-SHA256 (100.000 tur) ile özetlenerek korunur. Zaten hesabın var mı?{' '}
+                Kayıt tamamlanmadan önce e-posta adresinize 6 haneli doğrulama kodu gönderilir. Zaten hesabın var mı?{' '}
                 <button
                   type="button"
                   onClick={() => setTab('login')}
                   style={{ background: 'none', border: 'none', color: 'var(--color-primary)', fontWeight: 700, cursor: 'pointer', padding: 0, textDecoration: 'underline' }}
                 >
                   Giriş Yap
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* 1b. E-POSTA DOĞRULAMA ADIMI */}
+          {tab === 'register' && regStep === 'verify' && (
+            <form onSubmit={handleVerifyAndRegister} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => {
+                    setRegStep('details');
+                    setRegisterError('');
+                  }}
+                  style={{ padding: '4px 8px', fontSize: '0.78rem' }}
+                >
+                  <ArrowLeft size={14} /> Bilgileri Düzenle
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setShowEmailConfig(v => !v)}
+                  style={{ padding: '4px 8px', fontSize: '0.76rem' }}
+                >
+                  <Settings size={13} /> E-posta Servisi
+                </button>
+              </div>
+
+              <div
+                style={{
+                  padding: '12px',
+                  borderRadius: 'var(--radius-sm)',
+                  background: verificationMeta?.deliveredViaEmail ? 'rgba(16, 185, 129, 0.12)' : 'rgba(245, 158, 11, 0.12)',
+                  border: `1px solid ${verificationMeta?.deliveredViaEmail ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+                  fontSize: '0.82rem',
+                  color: 'var(--text-main)',
+                  lineHeight: 1.45
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 700, marginBottom: '4px' }}>
+                  <Mail size={15} color={verificationMeta?.deliveredViaEmail ? '#10b981' : '#f59e0b'} />
+                  <span>{verificationMeta?.deliveredViaEmail ? 'Doğrulama E-postası Gönderildi' : 'Sanal Gelen Kutusu (Test Önizleme)'}</span>
+                </div>
+                <div>{verificationMeta?.notice}</div>
+
+                {!verificationMeta?.deliveredViaEmail && verificationMeta?.previewCode && (
+                  <div
+                    style={{
+                      marginTop: '10px',
+                      padding: '10px 12px',
+                      borderRadius: 'var(--radius-xs)',
+                      background: 'var(--bg-surface)',
+                      border: '1px dashed var(--border-subtle)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px'
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>Onay Kodunuz ({registerData.email})</div>
+                      <div style={{ fontSize: '1.25rem', fontWeight: 800, letterSpacing: '4px', fontFamily: 'monospace', color: 'var(--color-primary)' }}>
+                        {verificationMeta.previewCode}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => setOtpCode(verificationMeta.previewCode)}
+                      style={{ fontSize: '0.74rem' }}
+                    >
+                      Kodu Doldur
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {showEmailConfig && (
+                <div
+                  style={{
+                    padding: '12px',
+                    borderRadius: 'var(--radius-sm)',
+                    background: 'var(--bg-surface-elevated)',
+                    border: '1px solid var(--border-subtle)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px'
+                  }}
+                >
+                  <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                    Gerçek E-posta Gönderimi (EmailJS REST API)
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
+                    Şablon değişkenleri: <code>to_email</code>, <code>to_name</code>, <code>verification_code</code>.
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Service ID (örn: service_xxxxxx)"
+                    value={emailCfg.serviceId}
+                    onChange={(e) => setEmailCfg(p => ({ ...p, serviceId: e.target.value }))}
+                    style={{ width: '100%', padding: '7px 10px', fontSize: '0.8rem', borderRadius: 'var(--radius-xs)' }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Template ID (örn: template_xxxxxx)"
+                    value={emailCfg.templateId}
+                    onChange={(e) => setEmailCfg(p => ({ ...p, templateId: e.target.value }))}
+                    style={{ width: '100%', padding: '7px 10px', fontSize: '0.8rem', borderRadius: 'var(--radius-xs)' }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="Public Key"
+                    value={emailCfg.publicKey}
+                    onChange={(e) => setEmailCfg(p => ({ ...p, publicKey: e.target.value }))}
+                    style={{ width: '100%', padding: '7px 10px', fontSize: '0.8rem', borderRadius: 'var(--radius-xs)' }}
+                  />
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ fontSize: '0.72rem', color: '#10b981' }}>{emailCfgSaved}</span>
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={handleSaveEmailConfig}>
+                      Ayarları Kaydet
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {registerError && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: 'var(--radius-xs)',
+                    background: 'var(--color-danger-light)',
+                    border: '1px solid var(--color-danger)',
+                    color: 'var(--color-danger)',
+                    fontSize: '0.82rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '8px'
+                  }}
+                >
+                  <AlertCircle size={15} style={{ flexShrink: 0 }} />
+                  <span>{registerError}</span>
+                </div>
+              )}
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: '6px', color: 'var(--text-main)' }}>
+                  6 Haneli E-posta Doğrulama Kodu *
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  style={{ width: '100%', padding: '12px', fontSize: '1.3rem', letterSpacing: '8px', textAlign: 'center', fontFamily: 'monospace', borderRadius: 'var(--radius-sm)' }}
+                  required
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={registerLoading || otpCode.length !== 6}
+                className="btn btn-primary"
+                style={{ width: '100%', padding: '12px', fontWeight: 700, fontSize: '0.94rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
+              >
+                <CheckCircle2 size={17} />
+                <span>{registerLoading ? 'Doğrulanıyor...' : 'E-postamı Doğrula ve Hesabı Aç'}</span>
+              </button>
+
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <button
+                  type="button"
+                  disabled={resendCooldown > 0 || registerLoading}
+                  onClick={handleResendCode}
+                  className="btn btn-ghost btn-sm"
+                  style={{ fontSize: '0.78rem' }}
+                >
+                  <RefreshCw size={13} />
+                  <span>{resendCooldown > 0 ? `Tekrar gönder (${resendCooldown} sn)` : 'Yeni Kod Gönder'}</span>
                 </button>
               </div>
             </form>

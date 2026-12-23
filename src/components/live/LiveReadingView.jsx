@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { BookCover } from '../common/BookCover';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const LiveReadingView = () => {
   const { 
@@ -32,35 +33,37 @@ export const LiveReadingView = () => {
     setActiveTab
   } = useApp();
 
-  // Active book
-  const activeBook = timerState.bookId 
-    ? books.find(b => b.id === timerState.bookId) 
-    : (userBooks.find(ub => ub.userId === currentUser.id && ub.status === 'reading') 
-      ? books.find(b => b.id === userBooks.find(ub => ub.userId === currentUser.id && ub.status === 'reading').bookId)
-      : books[0]);
+  // Active book (never fall back to books[0] for new accounts)
+  const readingUB = (userBooks || []).find(ub => ub.userId === currentUser?.id && ub.status === 'reading');
+  const activeBook = timerState.bookId
+    ? books.find(b => b.id === timerState.bookId) || null
+    : readingUB
+      ? books.find(b => b.id === readingUB.bookId) || null
+      : null;
 
-  const activeUserBook = activeBook 
-    ? userBooks.find(ub => ub.bookId === activeBook.id && ub.userId === currentUser.id) 
+  const activeUserBook = activeBook
+    ? (userBooks || []).find(ub => ub.bookId === activeBook.id && ub.userId === currentUser?.id)
     : null;
 
   const currentPage = timerState.startPage || activeUserBook?.currentPage || 0;
   const progressPercent = activeBook ? Math.min(100, Math.round((currentPage / activeBook.pages) * 100)) : 0;
 
   // Friends reading now (with privacy check)
-  const myFriendIds = currentUser.friends || [];
+  const myFriendIds = currentUser?.friends || [];
   const friendsReading = users
     .filter(u => myFriendIds.includes(u.id) && u.privacySettings?.showActivityStatus !== false)
     .map(friend => {
-      const ub = userBooks.find(item => item.userId === friend.id && item.status === 'reading');
-      const b = ub ? books.find(book => book.id === ub.bookId) : books[3]; // default book
+      const ub = (userBooks || []).find(item => item.userId === friend.id && item.status === 'reading');
+      const b = ub ? books.find(book => book.id === ub.bookId) || null : null;
       return {
         id: friend.id,
         user: friend,
         book: b,
-        currentPage: ub?.currentPage || 180,
-        activeMinutes: Math.round((friend.todayReadingSeconds || 1800) / 60)
+        currentPage: ub?.currentPage ?? 0,
+        activeMinutes: Math.round((friend.todayReadingSeconds ?? 0) / 60)
       };
-    });
+    })
+    .filter(item => Boolean(item.book));
 
   return (
     <div className="content-layout">
@@ -99,7 +102,7 @@ export const LiveReadingView = () => {
             </div>
           </div>
 
-          {activeBook && (
+          {activeBook ? (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '20px', alignItems: 'center' }}>
               <BookCover 
                 src={activeBook.cover} 
@@ -153,6 +156,16 @@ export const LiveReadingView = () => {
                 </div>
               </div>
             </div>
+          ) : (
+            <div style={{ textAlign: 'center', padding: '24px 16px', color: 'var(--text-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '10px' }}>
+              <BookOpen size={30} style={{ opacity: 0.5 }} />
+              <p style={{ margin: 0, fontSize: '0.9rem' }}>
+                Henüz okuduğunuz aktif bir kitap yok. Canlı okuma oturumu başlatmak için Keşfet’ten bir kitap seçin.
+              </p>
+              <button className="btn btn-primary btn-sm" onClick={() => setActiveTab('research')}>
+                Keşfet&apos;e Git
+              </button>
+            </div>
           )}
         </div>
 
@@ -193,7 +206,7 @@ export const LiveReadingView = () => {
                   >
                     <div style={{ position: 'relative' }}>
                       <img 
-                        src={item.user.avatar} 
+                        src={getUserAvatar(item.user)} 
                         alt={item.user.fullName}
                         style={{ width: '42px', height: '42px', borderRadius: '50%', objectFit: 'cover' }}
                       />

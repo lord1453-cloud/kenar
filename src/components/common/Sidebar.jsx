@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { KenarLogo } from './KenarLogo';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const Sidebar = () => {
   const {
@@ -53,9 +54,7 @@ export const Sidebar = () => {
   }, []);
 
   const unreadNotifs = (notifications || []).filter(n => !n.read).length;
-  const avatarUrl =
-    currentUser?.avatar ||
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&h=300&q=80';
+  const avatarUrl = getUserAvatar(currentUser);
 
   const handleNavClick = (tabId) => {
     if (tabId === 'profile') {

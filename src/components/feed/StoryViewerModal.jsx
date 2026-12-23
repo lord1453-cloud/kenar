@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { BookCover } from '../common/BookCover';
+import { generateInitialsAvatar } from '../../utils/avatarUtils';
 
 const StoryContent = ({ activeStory, storyIndex, stories, onClose, onSelectStory }) => {
   const {
@@ -82,7 +83,7 @@ const StoryContent = ({ activeStory, storyIndex, stories, onClose, onSelectStory
   const storyAuthor = users.find(u => u.id === activeStory.userId) || {
     fullName: activeStory.label || 'Okur',
     username: 'okur',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80'
+    avatar: generateInitialsAvatar(activeStory.label || 'Okur', 'okur')
   };
   const attachedBook = activeSlide.bookId ? books.find(b => b.id === activeSlide.bookId) : null;
   const totalVotes = (activeSlide.pollOptions || []).reduce((sum, o) => sum + (o.votes || 0), 0);

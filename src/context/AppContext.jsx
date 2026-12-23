@@ -35,6 +35,7 @@ import {
   sanitizeSafeUrl,
   generateSecureId
 } from '../services/securityService';
+import { generateInitialsAvatar } from '../utils/avatarUtils';
 
 const AppContext = createContext();
 
@@ -277,15 +278,22 @@ export const AppProvider = ({ children }) => {
     hydrateEncryptedAIConfig().catch(() => {});
   }, []);
 
-  // Kaydedilen Gönderiler (Instagram Bookmark)
-  const [savedPostIds, setSavedPostIds] = useState(() => {
-    const saved = localStorage.getItem('kenar_saved_posts');
-    return saved ? JSON.parse(saved) : ['post-ig-ai-1', 'post-1'];
+  // Kaydedilen Gönderiler (Instagram Bookmark) — Kullanıcı bazlı izole
+  const [savedPostsByUser, setSavedPostsByUser] = useState(() => {
+    try {
+      const savedV2 = localStorage.getItem('kenar_saved_posts_by_user_v2');
+      if (savedV2) return JSON.parse(savedV2);
+    } catch {
+      // ignore corrupted storage
+    }
+    return { 'user-1': ['post-ig-ai-1', 'post-1'] };
   });
 
   useEffect(() => {
-    localStorage.setItem('kenar_saved_posts', JSON.stringify(savedPostIds));
-  }, [savedPostIds]);
+    localStorage.setItem('kenar_saved_posts_by_user_v2', JSON.stringify(savedPostsByUser));
+  }, [savedPostsByUser]);
+
+  const savedPostIds = currentUserId ? (savedPostsByUser[currentUserId] || []) : [];
 
   // Ortam Sesi State (Web Audio Engine)
   const [activeAmbient, setActiveAmbient] = useState(null);
@@ -311,7 +319,7 @@ export const AppProvider = ({ children }) => {
     return list;
   });
 
-  const [notifications, setNotifications] = useState(() => {
+  const [rawNotifications, setNotifications] = useState(() => {
     const saved = localStorage.getItem('kk_notifications');
     let list = saved ? JSON.parse(saved) : INITIAL_NOTIFICATIONS;
     INITIAL_NOTIFICATIONS.forEach(in_ => {
@@ -337,15 +345,25 @@ export const AppProvider = ({ children }) => {
     return saved ? JSON.parse(saved) : INITIAL_MODERATION_LOGS;
   });
 
-  // Reading Goal Calendar Logs (Doküman Paragraf 25)
+  // Reading Goal Calendar Logs (Doküman Paragraf 25) — Kullanıcı bazlı izole
   const [readingCalendarLogs, setReadingCalendarLogs] = useState(() => {
     const saved = localStorage.getItem('kk_calendar_logs');
-    return saved ? JSON.parse(saved) : [
-      { date: '2026-09-01', bookId: 'book-1', pagesRead: 35, note: 'Giriş ve gezegen tasvirleri' },
-      { date: '2026-09-02', bookId: 'book-1', pagesRead: 40, note: 'Fremen kültürü' },
-      { date: '2026-09-03', bookId: 'book-4', pagesRead: 25, note: 'Hogwarts mektupları' },
-      { date: '2026-09-04', bookId: 'book-7', pagesRead: 30, note: 'Bölüm 1 ve 2' },
-      { date: '2026-09-05', bookId: 'book-1', pagesRead: 36, note: 'Kum solucanları ve felsefe' }
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed)
+          ? parsed.map(entry => ({ ...entry, userId: entry.userId || 'user-1' }))
+          : [];
+      } catch {
+        return [];
+      }
+    }
+    return [
+      { userId: 'user-1', date: '2026-09-01', bookId: 'book-1', pagesRead: 35, note: 'Giriş ve gezegen tasvirleri' },
+      { userId: 'user-1', date: '2026-09-02', bookId: 'book-1', pagesRead: 40, note: 'Fremen kültürü' },
+      { userId: 'user-1', date: '2026-09-03', bookId: 'book-4', pagesRead: 25, note: 'Hogwarts mektupları' },
+      { userId: 'user-1', date: '2026-09-04', bookId: 'book-7', pagesRead: 30, note: 'Bölüm 1 ve 2' },
+      { userId: 'user-1', date: '2026-09-05', bookId: 'book-1', pagesRead: 36, note: 'Kum solucanları ve felsefe' }
     ];
   });
 
@@ -695,8 +713,8 @@ export const AppProvider = ({ children }) => {
   }, [reviews]);
 
   useEffect(() => {
-    localStorage.setItem('kk_notifications', JSON.stringify(notifications));
-  }, [notifications]);
+    localStorage.setItem('kk_notifications', JSON.stringify(rawNotifications));
+  }, [rawNotifications]);
 
   useEffect(() => {
     localStorage.setItem('kk_friend_requests', JSON.stringify(friendRequests));
@@ -721,6 +739,11 @@ export const AppProvider = ({ children }) => {
 
   // Helper: Current User object (Tek hesap modeli: oturum açılmamışsa null)
   const currentUser = currentUserId ? (users.find(u => u.id === currentUserId) || null) : null;
+
+  // Kullanıcıya özel bildirim filtresi
+  const notifications = rawNotifications.filter(
+    n => n.isGlobal === true || (currentUserId && n.userId === currentUserId)
+  );
 
   // --- ROL TABANLI YETKİLENDİRME SİSTEMİ (Founder > Admin > User) ---
   const getUserRole = (user) => user?.role || 'user';
@@ -1006,7 +1029,38 @@ export const AppProvider = ({ children }) => {
     showToast('Oturum güvenle kapatıldı.', '🔒');
   };
 
-  // --- KAYIT SİSTEMİ (18+ YAŞ, GÜÇLÜ PAROLA & OPSİYONEL BETA KAPISI) ---
+  // --- KAYIT ÖNCESİ BENZERSİZLİK KONTROLÜ ---
+  const checkRegistrationAvailability = ({ email, username }) => {
+    const normalizedEmail = sanitizeText(email || '', 160).toLowerCase();
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!normalizedEmail || !emailRegex.test(normalizedEmail)) {
+      return { ok: false, error: 'Lütfen geçerli bir e-posta adresi girin.' };
+    }
+    if (users.some(u => (u.email || '').toLowerCase() === normalizedEmail)) {
+      return {
+        ok: false,
+        error: 'Bu e-posta adresi ile kayıtlı bir hesap zaten bulunmaktadır. Lütfen Giriş Yap sekmesini kullanınız.'
+      };
+    }
+
+    const normalizedUsername = sanitizeText(username || '', 30).toLowerCase().trim();
+    if (!normalizedUsername || !/^[a-z0-9_.]{3,24}$/.test(normalizedUsername)) {
+      return {
+        ok: false,
+        error: 'Kullanıcı adı 3–24 karakter olmalı ve yalnızca küçük harf, rakam, nokta (.) veya alt çizgi (_) içermelidir.'
+      };
+    }
+    if (users.some(u => (u.username || '').toLowerCase() === normalizedUsername)) {
+      return {
+        ok: false,
+        error: 'Bu kullanıcı adı zaten alınmış. Lütfen farklı bir kullanıcı adı seçin.'
+      };
+    }
+
+    return { ok: true, normalizedEmail, normalizedUsername };
+  };
+
+  // --- KAYIT SİSTEMİ (18+ YAŞ, GÜÇLÜ PAROLA, TEMİZ PROFİL & E-POSTA DOĞRULAMA) ---
   const registerUser = async ({
     firstName,
     lastName,
@@ -1017,7 +1071,10 @@ export const AppProvider = ({ children }) => {
     favoriteGenre = 'Roman',
     readingGoal = 24,
     bio = '',
-    inviteCode = ''
+    inviteCode = '',
+    avatar = '',
+    emailVerified = false,
+    emailVerifiedAt = null
   }) => {
     const numAge = parseInt(age, 10);
 
@@ -1066,6 +1123,8 @@ export const AppProvider = ({ children }) => {
     }
 
     // 4. Benzersiz e-posta ve kullanıcı adı kontrolü
+    const cleanFirst = sanitizeText(firstName, 40);
+    const cleanLast = sanitizeText(lastName, 40);
     const emailNormalized = sanitizeText(email, 160).toLowerCase();
     const existing = users.find(u => u.email.toLowerCase() === emailNormalized);
     if (existing) {
@@ -1075,12 +1134,36 @@ export const AppProvider = ({ children }) => {
       };
     }
 
-    const cleanFirst = sanitizeText(firstName, 40);
-    const cleanLast = sanitizeText(lastName, 40);
-    const baseUsername = requestedUsername
-      ? sanitizeText(requestedUsername, 30).toLowerCase().replace(/[^a-z0-9_]/g, '')
-      : `${cleanFirst.toLowerCase().replace(/[^a-z0-9]/g, '')}${Math.floor(100 + Math.random() * 900)}`;
-    const finalUsername = baseUsername.length >= 3 ? baseUsername : `okur${Math.floor(1000 + Math.random() * 9000)}`;
+    let finalUsername = '';
+    if (requestedUsername !== undefined && requestedUsername !== null && String(requestedUsername).trim() !== '') {
+      const candidate = sanitizeText(requestedUsername, 30).toLowerCase().trim();
+      if (!/^[a-z0-9_.]{3,24}$/.test(candidate)) {
+        return {
+          success: false,
+          error: 'Kullanıcı adı 3–24 karakter olmalı ve yalnızca küçük harf, rakam, nokta (.) veya alt çizgi (_) içermelidir.'
+        };
+      }
+      finalUsername = candidate;
+    } else {
+      // Programatik/legacy çağrılar için deterministik slug üretimi (rastgele ek yok)
+      const slugBase = `${cleanFirst}${cleanLast}`
+        .toLowerCase()
+        .replace(/ğ/g, 'g')
+        .replace(/ü/g, 'u')
+        .replace(/ş/g, 's')
+        .replace(/ı/g, 'i')
+        .replace(/ö/g, 'o')
+        .replace(/ç/g, 'c')
+        .replace(/[^a-z0-9]/g, '')
+        .slice(0, 20);
+      const baseCandidate = slugBase.length >= 3 ? slugBase : 'okur';
+      finalUsername = baseCandidate;
+      let suffix = 2;
+      while (users.some(u => (u.username || '').toLowerCase() === finalUsername)) {
+        finalUsername = `${baseCandidate.slice(0, 20)}${suffix}`;
+        suffix += 1;
+      }
+    }
 
     if (users.some(u => (u.username || '').toLowerCase() === finalUsername)) {
       return {
@@ -1089,15 +1172,23 @@ export const AppProvider = ({ children }) => {
       };
     }
 
+    const cleanBio = sanitizeText(bio, 180);
+    const cleanGenre = sanitizeText(favoriteGenre, 40) || 'Roman';
+    const goalNum = Math.min(365, Math.max(1, parseInt(readingGoal, 10) || 24));
+
     // 5. Backend varsa sunucuya kaydet
     if (getRuntimeApiBase()) {
       try {
         const apiReg = await api.register({
           firstName: cleanFirst,
           lastName: cleanLast,
+          username: finalUsername,
           age: numAge,
           email: emailNormalized,
           password,
+          favoriteGenre: cleanGenre,
+          readingGoal: goalNum,
+          bio: cleanBio,
           inviteCode: codeClean || undefined
         });
         if (apiReg && apiReg.success === false && apiReg.error) {
@@ -1109,28 +1200,31 @@ export const AppProvider = ({ children }) => {
     }
 
     const passwordHash = await hashPasswordPBKDF2(password);
-    const cleanBio = sanitizeText(bio, 180) || 'Kenar okuma topluluğu üyesi.';
-    const cleanGenre = sanitizeText(favoriteGenre, 40) || 'Roman';
-    const goalNum = Math.min(365, Math.max(1, parseInt(readingGoal, 10) || 24));
+    const fullNameClean = `${cleanFirst} ${cleanLast}`.trim();
+    const safeAvatar = sanitizeSafeUrl(avatar);
+    const newUserId = generateSecureId('user', 6);
 
     const newUser = {
-      id: generateSecureId('user', 6),
+      id: newUserId,
       username: finalUsername,
       firstName: cleanFirst,
       lastName: cleanLast,
-      fullName: `${cleanFirst} ${cleanLast}`,
+      fullName: fullNameClean,
       age: numAge,
       email: emailNormalized,
+      emailVerified: Boolean(emailVerified),
+      emailVerifiedAt: emailVerified ? (emailVerifiedAt || new Date().toISOString()) : null,
       passwordHash,
       role: 'user',
       isStarUser: false,
       roomCredit: 0,
       status: 'active',
-      avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80',
+      avatar: safeAvatar || generateInitialsAvatar(fullNameClean, finalUsername),
       bio: cleanBio,
+      motto: '',
       joinedDate: new Date().toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }),
       readingGoal: goalNum,
-      streak: 1,
+      streak: 0,
       totalReadingSeconds: 0,
       todayReadingSeconds: 0,
       todayGoalMinutes: 30,
@@ -1149,7 +1243,19 @@ export const AppProvider = ({ children }) => {
       following: []
     };
 
+    const welcomeNotif = {
+      id: generateSecureId('notif', 6),
+      userId: newUserId,
+      type: 'welcome',
+      title: 'Kenar’a Hoş Geldiniz',
+      message: `Hoş geldiniz ${cleanFirst}! Profiliniz tamamen boş ve size özel oluşturuldu. İlk kitabınızı Keşfet’ten seçip okuma serinizi başlatabilirsiniz.`,
+      text: `Hoş geldiniz ${cleanFirst}! Profiliniz tamamen boş ve size özel oluşturuldu. İlk kitabınızı Keşfet’ten seçip okuma serinizi başlatabilirsiniz.`,
+      time: 'Az önce',
+      read: false
+    };
+
     setUsers(prev => [newUser, ...prev]);
+    setNotifications(prev => [welcomeNotif, ...prev]);
     setCurrentUserId(newUser.id);
     setIsBetaUnlocked(true);
     localStorage.setItem('kk_current_user_id', newUser.id);
@@ -1617,11 +1723,13 @@ export const AppProvider = ({ children }) => {
   };
 
   const toggleSavePost = (postId) => {
-    setSavedPostIds(prev => {
-      const exists = prev.includes(postId);
-      const next = exists ? prev.filter(id => id !== postId) : [postId, ...prev];
+    if (!currentUserId) return;
+    setSavedPostsByUser(prev => {
+      const currentList = prev[currentUserId] || [];
+      const exists = currentList.includes(postId);
+      const nextList = exists ? currentList.filter(id => id !== postId) : [postId, ...currentList];
       showToast(exists ? 'Gönderi kaydedilenlerden çıkarıldı.' : 'Gönderi koleksiyonuna kaydedildi!', exists ? '🗑️' : '🔖');
-      return next;
+      return { ...prev, [currentUserId]: nextList };
     });
   };
 
@@ -1957,6 +2065,7 @@ export const AppProvider = ({ children }) => {
     const newNotif = {
       id: `notif-monthly-${Date.now()}`,
       userId: currentUserId,
+      isGlobal: true,
       actorId: currentUserId,
       type: 'monthly_book_club',
       bookId: book.id,
@@ -1976,9 +2085,13 @@ export const AppProvider = ({ children }) => {
 
   // --- AYLIK OKUMA HEDEFİ TAKVİMİ (Doküman Paragraf 25) ---
   const logCalendarReading = ({ date, bookId, pagesRead, note = '', customBookTitle = '' }) => {
+    if (!currentUserId) return;
     setReadingCalendarLogs(prev => {
-      const filtered = prev.filter(item => !(item.date === date));
-      const updated = [...filtered, { date, bookId, customBookTitle, pagesRead: Number(pagesRead) || 0, note }];
+      const filtered = prev.filter(item => !(item.date === date && (item.userId || 'user-1') === currentUserId));
+      const updated = [
+        ...filtered,
+        { userId: currentUserId, date, bookId, customBookTitle, pagesRead: Number(pagesRead) || 0, note }
+      ];
       localStorage.setItem('kk_calendar_logs', JSON.stringify(updated));
       return updated;
     });
@@ -1986,35 +2099,31 @@ export const AppProvider = ({ children }) => {
   };
 
   const deleteCalendarReading = (dateStr) => {
+    if (!currentUserId) return;
     setReadingCalendarLogs(prev => {
-      const updated = prev.filter(item => item.date !== dateStr);
+      const updated = prev.filter(item => !(item.date === dateStr && (item.userId || 'user-1') === currentUserId));
       localStorage.setItem('kk_calendar_logs', JSON.stringify(updated));
       return updated;
     });
     showToast('Okuma kaydı takvimden silindi.', '🗑️');
   };
 
-  // --- YAPAY ZEKA İLE KAPAK BULUCU (Doküman Paragraf 13) ---
+  // --- KİTAP KAPAĞI EŞLEŞTİRİCİ (Rastgele stok kapak yok) ---
   const aiSearchBookCover = (bookId) => {
     const book = books.find(b => b.id === bookId);
     if (!book) return;
-    showToast(`Yapay zeka "${book.title}" için Google Books ve görsel veritabanını tarıyor...`, '🤖');
-    setTimeout(() => {
-      const sampleCovers = [
-        'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=400&h=600&q=80',
-        'https://images.unsplash.com/photo-1543002588-bfa74002ed7e?auto=format&fit=crop&w=400&h=600&q=80',
-        'https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=400&h=600&q=80',
-        'https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&w=400&h=600&q=80',
-        'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=400&h=600&q=80'
-      ];
-      const randomCover = sampleCovers[Math.floor(Math.random() * sampleCovers.length)];
-      setBooks(prev => {
-        const updated = prev.map(b => b.id === bookId ? { ...b, cover: randomCover } : b);
-        localStorage.setItem('kk_books', JSON.stringify(updated));
-        return updated;
-      });
-      showToast(`"${book.title}" için yapay zeka tarafından kapak görseli güncellendi!`, '🖼️');
-    }, 1000);
+    const realCover = getRealBookCover(book.title) || null;
+    setBooks(prev => {
+      const updated = prev.map(b => b.id === bookId ? { ...b, cover: realCover } : b);
+      localStorage.setItem('kk_books', JSON.stringify(updated));
+      return updated;
+    });
+    showToast(
+      realCover
+        ? `"${book.title}" için doğrulanmış kitap kapağı eşleştirildi.`
+        : `"${book.title}" için doğrulanmış kapak bulunamadı; tipografik kitap kapağı kullanılıyor.`,
+      realCover ? '🖼️' : '📘'
+    );
   };
 
   // Otomatik Takipçi Ekleme (Yazarlar & Adminler - Doküman Paragraf 5)
@@ -2172,7 +2281,13 @@ export const AppProvider = ({ children }) => {
   };
 
   const markAllNotificationsRead = () => {
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    setNotifications(prev =>
+      prev.map(n =>
+        n.isGlobal === true || (currentUserId && n.userId === currentUserId)
+          ? { ...n, read: true }
+          : n
+      )
+    );
     showToast('Tüm bildirimler okundu.', '✓');
   };
 
@@ -2189,6 +2304,7 @@ export const AppProvider = ({ children }) => {
         switchUser,
         loginUser,
         logoutUser,
+        checkRegistrationAvailability,
         registerUser,
         isRegisterOpen,
         setIsRegisterOpen,

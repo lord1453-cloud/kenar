@@ -18,23 +18,38 @@ export const normalizeTurkish = (str = '') =>
     .replace(/î/g, 'i')
     .replace(/û/g, 'u')
     .replace(/['’"“”`.,!?;:()[\]{}…/\\|<>@#$%^&*_+=~-]+/g, ' ')
+    .replace(/\bburda\b/g, 'burada')
+    .replace(/\borda\b/g, 'orada')
+    .replace(/\bsurda\b/g, 'surada')
+    .replace(/\bbisey\b/g, 'bir sey')
+    .replace(/\bnapabilirim\b/g, 'ne yapabilirim')
+    .replace(/\bfoto\b/g, 'fotograf')
+    .replace(/\beposta\b/g, 'email')
+    .replace(/\bmail\b/g, 'email')
     .replace(/\s+/g, ' ')
     .trim();
 
 export const SEARCH_STOPWORDS = new Set([
   've', 'veya', 'ya', 'da', 'de', 'ile', 'icin', 'gibi', 'kadar', 'ama', 'fakat', 'ancak', 'lakin',
   'bu', 'su', 'o', 'bunlar', 'sunlar', 'onlar', 'burada', 'surada', 'orada', 'burasi', 'neresi',
-  'ne', 'nedir', 'neler', 'nelerdir', 'nasil', 'neden', 'niye', 'nicin', 'kim', 'kime', 'kimi', 'kimin', 'kac',
+  'burda', 'orda', 'surda',
+  'ne', 'nedir', 'neler', 'nelerdir', 'nasil', 'neden', 'niye', 'nicin', 'kim', 'kime', 'kimi', 'kimin', 'kac', 'tane',
   'nerede', 'nereye', 'nereden', 'hangi', 'hangisi', 'hangileri',
   'ben', 'sen', 'biz', 'siz', 'bana', 'sana', 'bize', 'size', 'benim', 'senin', 'bizim',
+  'kendi', 'kendim', 'kisi', 'insan', 'insanlar',
   'mi', 'mu', 'misin', 'musun', 'midir', 'mudur', 'var', 'yok', 'olur', 'oldu', 'oluyor',
-  'olarak', 'olan', 'olmak', 'yapilir', 'yapar', 'yapabilirim', 'yapiyor', 'edilir', 'acilir', 'bulunur',
+  'olarak', 'olan', 'olmak', 'yapilir', 'yapiliyor', 'yapar', 'yapabilirim', 'napabilirim', 'yapiyor', 'yapiyo', 'edilir', 'acilir', 'bulunur',
+  'okurum', 'okunur', 'yukle', 'yukleyebilir', 'ekleyebilir', 'silerim', 'silinir', 'degistir',
+  'fotograf', 'resim', 'hesap', 'hesabim', 'profil', 'profilim',
+  'eposta', 'email', 'mail', 'onay', 'dogrulama', 'kod', 'kodu',
+  'unuttum', 'sifremi', 'parolami', 'mesaj', 'atarim', 'atilir', 'yorum', 'begeni',
+  'kurucu', 'kurdu', 'yapti', 'sacma', 'sorun', 'bozuk', 'calismiyor', 'ornek', 'rastgele',
   'bir', 'iki', 'uc', 'en', 'cok', 'az', 'daha', 'hem', 'her', 'hic', 'sey', 'seyler', 'biraz',
   'hakkinda', 'uzerine', 'konusunda', 'ilgili', 'gore', 'lutfen', 'acaba', 'peki', 'yani', 'evet', 'hayir',
   'site', 'sitede', 'siteyi', 'sitenin', 'platform', 'uygulama', 'kenar', 'luku', 'ai', 'yapay', 'zeka',
   'kitap', 'kitabi', 'kitabim', 'kitaplar', 'kitaplari', 'kitaplik', 'kulup', 'kulubu',
-  'oda', 'odasi', 'odalar', 'odalari', 'odada', 'acarim', 'acilir', 'acabilir', 'olusturulur',
-  'kullanilir', 'calisir', 'bulunur', 'edilir', 'yapilir', 'eklenir', 'silinir', 'degistirilir',
+  'oda', 'odasi', 'odalar', 'odalari', 'odada', 'acarim', 'acabilir', 'olusturulur',
+  'kullanilir', 'calisir', 'eklenir', 'degistirilir',
   'soru', 'cevap', 'yardim', 'merhaba', 'selam', 'istiyorum', 'bilgi', 'ver', 'anlat', 'soyle', 'goster'
 ]);
 
@@ -121,12 +136,12 @@ export function buildSiteContextSnapshot(context = {}) {
     return acc;
   }, 0);
 
-  const totalSeconds = currentUser?.totalReadingSeconds || 0;
+  const totalSeconds = currentUser?.totalReadingSeconds ?? 0;
   const totalMinutes = Math.round(totalSeconds / 60);
-  const todayMinutes = Math.round((currentUser?.todayReadingSeconds || 0) / 60);
-  const avgPagesPerHour = totalMinutes > 0
+  const todayMinutes = Math.round((currentUser?.todayReadingSeconds ?? 0) / 60);
+  const avgPagesPerHour = totalMinutes > 0 && totalPagesRead > 0
     ? Math.min(85, Math.max(18, Math.round((totalPagesRead / totalMinutes) * 60)))
-    : 34;
+    : 0;
 
   const genreMap = {};
   myUBs.forEach(ub => {
@@ -212,10 +227,12 @@ export const SITE_KNOWLEDGE_TOPICS = [
     title: 'Kenar Nedir ve Neler Yapılabilir?',
     phrases: [
       'bu site ne', 'bu site nedir', 'site ne ise yarar', 'kenar nedir', 'kenar ne',
-      'burada ne var', 'neler yapabilirim', 'site hakkinda', 'siteyi tanit', 'luku nedir',
+      'burada ne var', 'burada neler yapiliyor', 'ne yapiliyor', 'neler yapiliyor',
+      'neler yapabilirim', 'ne yapabilirim', 'site hakkinda', 'siteyi tanit',
+      'bana siteyi anlat', 'siteyi anlat', 'luku nedir',
       'ozellikleri neler', 'ne ise yariyor', 'nasil calisiyor', 'yardim', 'rehber'
     ],
-    keywords: ['kenar', 'site', 'platform', 'ozellik', 'hakkinda', 'nedir', 'rehber', 'luku'],
+    keywords: ['kenar', 'site', 'platform', 'ozellik', 'hakkinda', 'nedir', 'rehber', 'luku', 'yapiliyor', 'anlat'],
     answer: (s) =>
       `**Kenar** (Kitap Kulübü), Instagram estetiğinde tasarlanmış, dikkat dağıtmayan sosyal bir **edebiyat ve okuma topluluğu** platformudur.\n\n**Sitede yapabileceklerin:**\n• **Ana Sayfa (Akış):** Kitap alıntıları, okuma fotoğrafları, AI seçkileri ve 24 saatlik **Okuma Hikayeleri** (anketli/alıntılı) paylaşabilir, gönderileri beğenip kaydedebilirsin.\n• **Keşfet & Kitap Ara:** Şu anda katalogda **${s.uniqueBooks.length} benzersiz eser** (${s.books.length} kayıt) yer alır; doğal dil araması ve **6 kategori klasörü** ile kitap bulabilirsin.\n• **Kitaplığım & 3D Klasörler:** Kitaplarını *Okuyorum / Okudum / Okuyacağım (İstek Sepeti)* raflarında tutabilir, profilinde en fazla **12 adet Apple iOS renkli 3D klasör** ve **Okuma Takvimi** oluşturabilirsin.\n• **Kitap Odaları:** Tür ve kitap bazlı grup sohbet odalarında **Spoiler Kalkanı**, **AI Moderatör** ve isteğe bağlı **AES-256-GCM E2EE şifreleme** ile tartışabilirsin.\n• **Kronometre, Canlı Okuma & Ortam Sesleri:** Okuma süreni ölçebilir, arkadaşlarının canlı sayfalarını görebilir, yağmur/şömine/kütüphane sesi açabilirsin.\n• **Güvenlik & Temalar:** AES-256-GCM şifreli okuma kasası, \`.kenar.enc\` şifreli yedekleme ve **17+ tema** seçeneği bulunur.`,
     actions: [
@@ -284,9 +301,10 @@ export const SITE_KNOWLEDGE_TOPICS = [
     title: 'Özel Mesajlaşma (DM) Politikası ve Arkadaşlar',
     phrases: [
       'ozel mesaj var mi', 'dm var mi', 'dm atabilir miyim', 'mesajlasma var mi',
+      'nasil mesaj atarim', 'mesaj atabilir miyim', 'mesaj nasil atilir', 'birine mesaj',
       'birebir mesaj', 'arkadasima mesaj', 'neden dm yok', 'arkadas ekle', 'takip et'
     ],
-    keywords: ['dm', 'ozel mesaj', 'direkt mesaj', 'birebir', 'arkadas', 'takip', 'istek'],
+    keywords: ['dm', 'ozel mesaj', 'direkt mesaj', 'birebir', 'mesaj', 'arkadas', 'takip', 'istek'],
     answer: (s) =>
       `**Özel Mesaj (DM) Politikası & Arkadaşlık Sistemi:**\n\n• **Birebir DM Neden Yok?** Kenar'da dikkat dağıtan birebir özel mesajlaşma **bilinçli olarak kapalıdır** (*FriendsView* topluluk kuralı). Tüm edebi sohbetler ve kitap değerlendirmeleri yalnızca **Kitap Odaları** içinde toplulukla paylaşılır. Üstteki mesaj/kağıt uçak ikonu da doğrudan Kitap Odalarına açılır.\n• **Arkadaşlık & Takip:** **Daha Fazla > Okur & Yazar Rehberi** üzerinden okur ve yazarları bulup takip edebilir, profillerinden arkadaşlık isteği gönderebilirsin. Birbirini arkadaş ekleyenler **Canlı Okuma** ekranında birbirinin okuduğu kitabı ve sayfasını görebilir (gizlilik izni açıksa).\n\n**Senin Sosyal Durumun:** **${s.myFriends.length} arkadaş** · **${(s.currentUser?.followers || []).length} takipçi** · **${(s.currentUser?.following || []).length} takip** · Bekleyen **${s.pendingRequests.length}** arkadaşlık isteği.`,
     actions: [
@@ -518,16 +536,81 @@ export const SITE_KNOWLEDGE_TOPICS = [
     ]
   },
   {
+    id: 'community_founder_info',
+    title: 'Topluluk Sayısı ve Site Kurucusu',
+    phrases: [
+      'kac kisi var', 'kac uye var', 'sitede kac kisi', 'siteyi kim yapti',
+      'kurucusu kim', 'kim kurdu', 'kim yapti', 'sahibi kim', 'gelistiricisi kim',
+      'kac okur var', 'toplulukta kac kisi'
+    ],
+    keywords: ['kac kisi', 'kac uye', 'kurucusu', 'kim yapti', 'kim kurdu', 'sahibi'],
+    answer: (s) =>
+      `**Topluluk & Kurucu Bilgisi:**\n\n• **Kayıtlı Kullanıcı:** Şu an görünür toplulukta **${s.visibleReaders.length} okur/yazar** (sistemde toplam **${s.users.length} kayıt**, **${s.authors.length} onaylı yazar**) ve **${s.rooms.length} kitap odası** bulunuyor.\n• **Kurucu Hesabı:** Kenar’ın kurucusu gizlilik kuralı gereği herkese açık okur rehberinde listelenmez; yalnızca ana akıştaki resmi duyurularda ve **Kurucu (Founder)** yetkili hesapta görünür. Kurucu hesabı \`npm run create-founder\` betiğiyle güvenli olarak tanımlanır.\n• **İletişim / Geri Bildirim:** Kurucuya veya yönetime öneri/hata iletmek için **Daha Fazla > Geri Bildirim Gönder** menüsünü kullanabilirsin.`,
+    actions: [
+      { label: 'Okur & Yazar Rehberi', tab: 'profiles' },
+      { label: 'Geri Bildirim Gönder', action: 'open_feedback' }
+    ],
+    followUps: ['Bu sitede neler yapabilirim?', 'Onaylı yazarlar kimler?']
+  },
+  {
+    id: 'upload_reading_books',
+    title: 'Kitap Okuma ve Kendi Kitabını Ekleme',
+    phrases: [
+      'kitap nasil okurum', 'nasil kitap okurum', 'kitap yukleyebilir miyim',
+      'kendi kitabimi ekleyebilir miyim', 'kitap ekleyebilir miyim', 'pdf yukle',
+      'pdf var mi', 'ebook', 'e kitap', 'buradan kitap okunuyor mu', 'tam metin',
+      'kitap indir'
+    ],
+    keywords: ['yukle', 'yukleyebilir', 'pdf', 'ebook', 'tam metin', 'okurum', 'ekleyebilir'],
+    answer: (s) =>
+      `**Kenar’da Kitap Okuma & Kendi Kitabını Takip Etme:**\n\n• **Tam Metin / PDF Yükleme Var mı?** **Hayır.** Kenar telif haklarına uyumlu bir **sosyal okuma takip ve kulüp** platformudur; içine korsan/telifli PDF veya tam kitap metni yüklenmez ve tarayıcıdan tam kitap okunmaz.\n• **Gerçek Kitabını Nasıl Takip Edersin?**\n  1. **Keşfet & Kitap Ara** ekranındaki **${s.uniqueBooks.length} benzersiz eserden** kitabını seçip *Okuyorum* rafına alabilirsin.\n  2. **Kronometre** ile gerçek okuma süreni ölçüp sayfa ilerlemeni kaydedebilirsin.\n  3. Katalogda olmayan bir kitabı okuyorsan **Profil > Okuma Takvimi** sekmesinde istediğin güne tıklayıp **kendi kitap adını serbestçe yazarak** sayfa ve not kaydı düşebilirsin!`,
+    actions: [
+      { label: 'Keşfet & Kitap Ara', tab: 'research' },
+      { label: 'Profil & Takvim', tab: 'profile' }
+    ],
+    followUps: ['Katalogda kaç kitap var?', 'Okuma kronometresi nerede?']
+  },
+  {
+    id: 'email_verification_flow',
+    title: 'E-posta Doğrulama (OTP) ve Gerçek Mail Gönderimi',
+    phrases: [
+      'eposta onay', 'email onay', 'onay kodu', 'dogrulama kodu', 'kod gelmedi',
+      'email dogrulama', 'emailjs', 'resend', 'eposta gelmedi', 'onay gonder'
+    ],
+    keywords: ['onay', 'dogrulama', 'emailjs', 'resend', 'otp', 'gelen kutusu'],
+    answer: () =>
+      `**E-posta Doğrulama Sistemi Nasıl Çalışır?**\n\n• **2 Adımlı Kayıt:** Yeni hesap açarken önce bilgileriniz ve benzersiz kullanıcı adınız kontrol edilir, ardından e-posta adresinize **6 haneli tek kullanımlık doğrulama kodu** oluşturulur (10 dk geçerli, 5 deneme limiti, 45 sn yeniden gönderim beklemesi).\n• **Gerçek E-posta Gönderimi:**\n  - **GitHub Pages (Statik Web):** Doğrulama adımındaki **⚙ E-posta Servisi** panelinden kendi **EmailJS** (*Service ID, Template ID, Public Key*) bilgilerinizi girdiğinizde gerçek e-posta gönderilir.\n  - **Backend Modu (\`server/\`):** \`RESEND_API_KEY\` veya \`EMAILJS_*\` ortam değişkenleri tanımlandığında sunucu gerçek e-posta gönderir.\n• **Anahtar Girilmemişse:** Sistem sahte "gönderildi" mesajı vermez; dürüstçe **Sanal Gelen Kutusu (Test Önizleme)** uyarısı göstererek doğrulama kodunu ekranda sunar.`,
+    actions: [],
+    followUps: ['Hesabım nasıl oluşturulur?', 'Güvenlik & şifreleme nasıl çalışır?']
+  },
+  {
+    id: 'account_recovery_deletion_clean_profile',
+    title: 'Şifre Sıfırlama, Hesap Silme ve Temiz Profil Politikası',
+    phrases: [
+      'sifremi unuttum', 'sifre unuttum', 'parolami unuttum', 'hesabimi nasil silerim',
+      'hesap silme', 'hesabi sil', 'ornek profil', 'rastgele profil', 'rastgele fotograf',
+      'profil fotografi', 'bos profil', 'sifir profil', 'hesaba giris yapamiyorum'
+    ],
+    keywords: ['unuttum', 'hesap sil', 'silme', 'silerim', 'ornek profil', 'rastgele', 'bos profil'],
+    answer: () =>
+      `**Şifre Kurtarma, Hesap Silme ve Temiz Profil Kuralı:**\n\n• **Temiz Başlangıç (Örnek / Rastgele Profil Yok):** Yeni açılan **hiçbir hesaba** başkasının stok fotoğrafı, örnek biyografi, sahte okuma serisi veya sahte kitap atanmaz. Her yeni kullanıcı **kendi seçtiği kullanıcı adı**, **0 günlük seri / 0 dk okuma** ve **kendi baş harflerinden üretilen kişisel SVG avatar** ile başlar (dilerse kendi fotoğrafını yükler).\n• **Şifremi Unuttum:** Giriş yapmışsan **Güvenlik & Şifreleme** merkezinden şifreni PBKDF2-HMAC-SHA256 ile değiştirebilirsin. Statik (GitHub Pages) modunda merkezi sunucu olmadığı için şifresini tamamen unutan kullanıcılar tarayıcı verilerini temizleyip yeniden kayıt olabilir veya kurucuyla iletişime geçebilir.\n• **Hesap Silme:** Çıkış için **Daha Fazla > Çıkış Yap** kullanılır. Tüm yerel hesap/kütüphane verilerini kalıcı silmek için tarayıcıda site verilerini (localStorage) temizleyebilir; sunucu modunda yöneticiden kalıcı silme talep edebilirsin.`,
+    actions: [
+      { label: 'Güvenlik & Şifreleme', tab: 'security' },
+      { label: 'Profilime Git', tab: 'profile' }
+    ],
+    followUps: ['Profilimi nasıl düzenlerim?', 'E-posta doğrulama nasıl çalışır?']
+  },
+  {
     id: 'ai_studio_api',
-    title: 'Kenar AI Özellikleri ve Gemini / OpenAI API Motoru',
+    title: 'Kenar AI Özellikleri ve Gemini / OpenAI / Groq API Motoru',
     phrases: [
       'kenar ai nasil calisir', 'yapay zeka nasil calisir', 'api anahtari', 'gemini bagla',
-      'openai bagla', 'api motoru', 'kitap fali nedir', 'ruh hali eslestirici', 'edebiyat quiz',
-      'rastgele cevap', 'sen kimsin'
+      'openai bagla', 'groq bagla', 'api motoru', 'kitap fali nedir', 'ruh hali eslestirici', 'edebiyat quiz',
+      'rastgele cevap', 'sacma cevap', 'neden sacma', 'ai duzelt', 'ai bozuk', 'sen kimsin'
     ],
-    keywords: ['kenar ai', 'api', 'gemini', 'openai', 'model', 'kitap fali', 'quiz', 'yarisma', 'koc'],
+    keywords: ['kenar ai', 'api', 'gemini', 'openai', 'groq', 'model', 'kitap fali', 'quiz', 'yarisma', 'koc', 'sacma'],
     answer: () =>
-      `**Kenar Yapay Zeka Stüdyosu & Çift Motorlu Mimari:**\n\n• **4 Sekme:**\n  1. **AI Sohbet:** Site rehberi, canlı hesap/oda/kütüphane sorguları, kitap-yazar bilgisi ve kişisel kitap önerileri.\n  2. **Ruh Hali Eşleştirici (Kitap Falı):** 6 ruh halinden (*Hüzünlü, Felsefi, Epik, Sıcak, Klasik, Tek Akşamlık*) birini ve sayfa uzunluğunu seçerek anında 3 kitap reçetesi alırsın.\n  3. **Edebiyat Quiz & AI Koç:** 6 soruluk edebiyat bilgi yarışması ve saatlik okuma hızı analizi.\n  4. **API Motoru:** Varsayılan **Yerleşik Kenar Site Zekası** hiçbir anahtar gerektirmeden çalışır. İstersen kendi **Google Gemini** (\`gemini-2.0-flash\`) veya **OpenAI** (\`gpt-4o-mini\`) anahtarını buraya girebilirsin; anahtar tarayıcında **AES-256-GCM** ile şifreli saklanır.\n• **Sitenin Diğer Yerlerindeki AI:** Keşfet'te doğal dil arama, Kitap Detayı'nda spoilersız analiz ve kapak bulucu, Gönderi/Hikaye oluştururken otomatik metin üretici, Oda içinde *AI Soru / Özetle* moderatörü ve anlık *Spoiler Dedektörü*.`,
+      `**Kenar Yapay Zeka Stüdyosu & Hibrit Motor:**\n\n• **Nasıl Yanıt Verir?**\n  1. **Yerleşik Kenar Site Zekası:** Site kuralları, hesap verilerin ve katalog hakkında net/kesin eşleşme varsa anında sıfır halüsinasyonla yanıt verir (eşleşmeyen sorularda **asla rastgele kitap önermez**).\n  2. **Anahtarsız Bulut Yedeği:** Yerleşik motor bir soruyu düşük güvenle karşılaştırırsa otomatik olarak ücretsiz bulut RAG motoru devreye girer.\n  3. **Kendi API Anahtarın (\`API Motoru\`):** **Google Gemini**, **OpenAI** veya **Groq** (\`llama-3.3-70b-versatile\`) anahtarını bağlayabilirsin; anahtar tarayıcında **AES-256-GCM** ile şifrelenir.\n• **4 Sekme:** *AI Sohbet*, *Ruh Hali Eşleştirici (Kitap Falı)*, *Edebiyat Quiz & AI Koç* ve *API Motoru*.`,
     actions: [
       { label: 'Kitap Falını Dene', action: 'ai_tab_mood' },
       { label: 'Edebiyat Quiz & Koç', action: 'ai_tab_quiz' },
@@ -812,7 +895,8 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
       recommendedBooks: [],
       actions: [],
       followUps: ['Bu sitede neler yapabilirim?', 'Nasıl kitap odası açarım?', 'Şu an ne okuyorum?'],
-      mode: 'kenar-site-ai'
+      mode: 'kenar-site-ai',
+      confidence: 'high'
     };
   }
 
@@ -846,7 +930,8 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
         recommendedBooks: sim,
         actions: [{ label: 'Keşfet & Kitap Ara', tab: 'research' }],
         followUps: ['Kısa ve hüzünlü bir klasik öner', 'Kitaplığımda neler var?'],
-        mode: 'kenar-site-ai'
+        mode: 'kenar-site-ai',
+        confidence: 'high'
       };
     }
     return {
@@ -858,7 +943,8 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
         `Bu kitabı istek sepetime nasıl eklerim?`,
         `Okuma kronometresini nasıl başlatırım?`
       ],
-      mode: 'kenar-site-ai'
+      mode: 'kenar-site-ai',
+      confidence: 'high'
     };
   }
 
@@ -875,6 +961,10 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
     qNorm.includes('olunur') ||
     qNorm.includes('atabilir miyim') ||
     qNorm.includes('yapabilir miyim') ||
+    qNorm.includes('yukleyebilir miyim') ||
+    qNorm.includes('ekleyebilir miyim') ||
+    qNorm.includes('silerim') ||
+    qNorm.includes('unuttum') ||
     qNorm.includes('acarim') ||
     qNorm.includes('olusturulur');
 
@@ -930,7 +1020,7 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
         ? `Şu an okuduğun **${snapshot.readingBooks[0].book.title}** (${snapshot.readingBooks[0].currentPage || 0}/${snapshot.readingBooks[0].book.pages} sf.) kitabında günde 20 sayfa ile haftayı tamamlayabilirsin.`
         : 'Kitaplığından 150-250 sayfalık bir klasik seçip kronometreyle yeni seans başlatabilirsin.';
       return {
-        reply: `📊 **Kişisel Okuma Raporun (${snapshot.currentUser?.fullName || 'Okur'})**\n\n• **Bugünkü Okuma:** ${snapshot.todayMinutes} dk (Günlük hedef: ${snapshot.currentUser?.todayGoalMinutes || 30} dk)\n• **Toplam Süre:** ${Math.floor(snapshot.totalMinutes / 60)} saat ${snapshot.totalMinutes % 60} dk\n• **Okuma Serisi:** ${snapshot.currentUser?.streak || 0} gün kesintisiz 🔥\n• **Tamamlanan Kitap:** ${snapshot.completedBooks.length} / ${snapshot.currentUser?.readingGoal || 30} yıllık hedef (${snapshot.totalPagesRead.toLocaleString('tr-TR')} sayfa)\n• **Favori Tür & Tempo:** ${snapshot.topGenre} • Saatte ~${snapshot.avgPagesPerHour} sayfa\n\n💡 **Öneri:** ${nextGoal}`,
+        reply: `📊 **Kişisel Okuma Raporun (${snapshot.currentUser?.fullName || 'Okur'})**\n\n• **Bugünkü Okuma:** ${snapshot.todayMinutes} dk (Günlük hedef: ${snapshot.currentUser?.todayGoalMinutes || 30} dk)\n• **Toplam Süre:** ${Math.floor(snapshot.totalMinutes / 60)} saat ${snapshot.totalMinutes % 60} dk\n• **Okuma Serisi:** ${snapshot.currentUser?.streak ?? 0} gün kesintisiz 🔥\n• **Tamamlanan Kitap:** ${snapshot.completedBooks.length} / ${snapshot.currentUser?.readingGoal || 30} yıllık hedef (${snapshot.totalPagesRead.toLocaleString('tr-TR')} sayfa)\n• **Favori Tür & Tempo:** ${snapshot.topGenre} • ${snapshot.avgPagesPerHour > 0 ? `Saatte ~${snapshot.avgPagesPerHour} sayfa` : 'Henüz ölçülmedi'}\n\n💡 **Öneri:** ${nextGoal}`,
         recommendedBooks: [],
         actions: [
           { label: 'Detaylı İstatistiklere Git', tab: 'stats' },
@@ -941,7 +1031,8 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
           'Bana 7 günlük okuma planı oluştur',
           `${snapshot.topGenre} türünde kitap öner`
         ],
-        mode: 'kenar-site-ai'
+        mode: 'kenar-site-ai',
+        confidence: 'high'
       };
     }
 
@@ -1305,7 +1396,8 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
       recommendedBooks: [],
       actions: combinedActions,
       followUps: best.followUps || ['Bu sitede başka neler var?', 'İstatistiklerim ne?'],
-      mode: 'kenar-site-ai'
+      mode: 'kenar-site-ai',
+      confidence: 'high'
     };
   }
 
@@ -1390,33 +1482,19 @@ export function answerSiteQuestionLocally(prompt, context = {}, semanticSearchFn
   }
 
   // 8. TEMİZ & DÜRÜST FALLBACK (ASLA RASTGELE KİTAP UYDURMAZ)
-  const fallbackSearch = semanticSearchFn ? semanticSearchFn(prompt, snapshot.books, 3) : [];
-  if (fallbackSearch.length > 0) {
-    return {
-      reply: `🔍 Sorunu katalogda doğrudan karşılık gelen şu eserlerle eşleştirebildim:\n\n${fallbackSearch.map(m => `• **${m.book.title}** (${m.book.author}, ${m.book.pages} sf.) — ${m.reason}`).join('\n')}\n\nEğer sorduğun şey site kullanımıyla ilgiliyse (ör. *oda açma, kronometre, 3D klasörler, güvenlik, temalar, istatistiklerin*), biraz daha açık sorarsan adım adım yanıtlayabilirim.`,
-      recommendedBooks: fallbackSearch,
-      actions: [],
-      followUps: [
-        'Bu sitede neler yapabilirim?',
-        'Nasıl kitap odası açarım?',
-        'Güvenlik & Şifreleme nasıl çalışır?'
-      ],
-      mode: 'kenar-site-ai'
-    };
-  }
-
   return {
-    reply: `Sorunu tam olarak site özellikleri, hesabın veya kitap kataloğundaki başlıklarla eşleştiremedim — rastgele kitap veya tahmin üretmek yerine net sorayım:\n\nBana **Kenar hakkında** şunları doğrudan sorabilirsin:\n• **Site kullanımı & kurallar:** *"Oda nasıl açılır?", "Neden DM yok?", "Kronometre ve ortam sesi nerede?", "3D klasör nasıl yapılır?", "Güvenlik kasası ve yedekleme nasıl çalışır?"*\n• **Kendi verilerin:** *"Şu an ne okuyorum?", "İstatistiklerim ne?", "İstek sepetimde neler var?", "Aktif odalar hangileri?"*\n• **Kitap & Yazarlar:** *"Dune hakkında bilgi ver", "Sabahattin Ali kitapları", "Kısa ve hüzünlü bir klasik öner"*\n\n💡 Site dışı genel konularda serbest sohbet istersen **API Motoru** sekmesinden kendi Gemini veya OpenAI anahtarını bağlayabilirsin.`,
+    reply: `Sorunu site özellikleri, hesabın veya kitap kataloğundaki başlıklarla kesin olarak eşleştiremedim — rastgele kitap veya tahmin üretmek istemiyorum.\n\nBana **Kenar hakkında** şunları doğrudan sorabilirsin:\n• **Site kullanımı & kurallar:** *"Burada neler yapılıyor?", "Oda nasıl açılır?", "Nasıl mesaj atarım?", "Kitap yükleyebilir miyim?", "E-posta onay kodu nasıl çalışır?"*\n• **Kendi verilerin:** *"Şu an ne okuyorum?", "İstatistiklerim ne?", "İstek sepetimde neler var?", "Aktif odalar hangileri?"*\n• **Kitap & Yazarlar:** *"Dune hakkında bilgi ver", "Sabahattin Ali kitapları", "Kısa ve hüzünlü bir klasik öner"*\n\n💡 Site dışı genel konularda serbest sohbet için **API Motoru** sekmesinden Gemini, OpenAI veya Groq anahtarını da bağlayabilirsin.`,
     recommendedBooks: [],
     actions: [
       { label: 'API Motoru Ayarları', action: 'ai_tab_settings' }
     ],
     followUps: [
-      'Bu sitede neler yapabilirim?',
+      'Burada neler yapılıyor?',
       'Şu anki okuma durumum ne?',
       'Aktif kitap odaları neler?',
       'Güvenlik merkezi ne işe yarıyor?'
     ],
-    mode: 'kenar-site-ai'
+    mode: 'kenar-site-ai',
+    confidence: 'low'
   };
 }

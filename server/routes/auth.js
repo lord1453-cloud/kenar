@@ -22,6 +22,71 @@ const authLimiter = createRateLimiter({
 // Hesap bazlı başarısız giriş kilit takipçisi (5 hatalı deneme -> 5 dk bekleme)
 const failedLoginTracker = new Map();
 
+// E-posta OTP doğrulama deposu (10 dk geçerlilik, 5 deneme, 45 sn cooldown)
+const emailOtpStore = new Map();
+const OTP_COOLDOWN_MS = 45 * 1000;
+const OTP_EXPIRY_MS = 10 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+
+async function deliverOtpEmail({ email, fullName, code }) {
+  const resendKey = process.env.RESEND_API_KEY?.trim();
+  const resendFrom = process.env.RESEND_FROM_EMAIL?.trim() || 'Kenar <onboarding@resend.dev>';
+  if (resendKey) {
+    try {
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${resendKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          from: resendFrom,
+          to: [email],
+          subject: `Kenar E-posta Doğrulama Kodunuz: ${code}`,
+          html: `<div style="font-family:sans-serif;padding:20px;color:#111"><h2>Kenar'a Hoş Geldiniz${fullName ? `, ${sanitizeInput(fullName, 60)}` : ''}</h2><p>Hesabınızı doğrulamak için 6 haneli kodunuz:</p><p style="font-size:28px;font-weight:800;letter-spacing:6px;background:#f4f4f5;display:inline-block;padding:12px 20px;border-radius:10px">${code}</p><p style="color:#666;font-size:13px">Bu kod 10 dakika boyunca geçerlidir.</p></div>`
+        })
+      });
+      if (resp.ok) return { delivered: true, provider: 'resend' };
+    } catch {
+      // fall through
+    }
+  }
+
+  const ejService = process.env.EMAILJS_SERVICE_ID?.trim();
+  const ejTemplate = process.env.EMAILJS_TEMPLATE_ID?.trim();
+  const ejPublic = process.env.EMAILJS_PUBLIC_KEY?.trim();
+  const ejPrivate = process.env.EMAILJS_PRIVATE_KEY?.trim();
+  if (ejService && ejTemplate && ejPublic) {
+    try {
+      const payload = {
+        service_id: ejService,
+        template_id: ejTemplate,
+        user_id: ejPublic,
+        template_params: {
+          to_email: email,
+          email,
+          to_name: sanitizeInput(fullName || 'Okur', 60),
+          verification_code: code,
+          passcode: code,
+          code,
+          app_name: 'Kenar'
+        }
+      };
+      if (ejPrivate) payload.accessToken = ejPrivate;
+      const resp = await fetch('https://api.emailjs.com/api/v1/email/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (resp.ok) return { delivered: true, provider: 'emailjs' };
+    } catch {
+      // fall through
+    }
+  }
+
+  return { delivered: false, provider: 'local-preview' };
+}
+
 function isAccountLocked(email) {
   const entry = failedLoginTracker.get(email);
   if (!entry) return false;
@@ -128,9 +193,94 @@ router.post('/login', authLimiter, (req, res) => {
   });
 });
 
+// E-posta Doğrulama Kodu Gönder (Resend / EmailJS veya dürüst local-preview)
+router.post('/send-verification', authLimiter, async (req, res) => {
+  const { email, fullName } = req.body || {};
+  const cleanEmail = sanitizeInput(email || '', 160).toLowerCase().trim();
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    return res.status(400).json({ ok: false, error: 'Lütfen geçerli bir e-posta adresi girin.' });
+  }
+
+  const now = Date.now();
+  const prev = emailOtpStore.get(cleanEmail);
+  if (prev && now - prev.lastSentAt < OTP_COOLDOWN_MS) {
+    const waitSec = Math.ceil((OTP_COOLDOWN_MS - (now - prev.lastSentAt)) / 1000);
+    return res.status(429).json({
+      ok: false,
+      retryAfterSeconds: waitSec,
+      error: `Yeni kod istemeden önce lütfen ${waitSec} saniye bekleyin.`
+    });
+  }
+
+  const code = String(crypto.randomInt(100000, 1000000));
+  const hash = hashPasswordScrypt(`${cleanEmail}:${code}`);
+  emailOtpStore.set(cleanEmail, {
+    hash,
+    expiresAt: now + OTP_EXPIRY_MS,
+    attemptsLeft: OTP_MAX_ATTEMPTS,
+    lastSentAt: now
+  });
+
+  const delivery = await deliverOtpEmail({ email: cleanEmail, fullName: fullName || '', code });
+
+  return res.json({
+    ok: true,
+    deliveredViaEmail: delivery.delivered,
+    channel: delivery.provider,
+    previewCode: delivery.delivered ? undefined : code,
+    expiresInSeconds: 600,
+    retryAfterSeconds: 45,
+    notice: delivery.delivered
+      ? `${cleanEmail} adresine 6 haneli doğrulama kodu gönderildi.`
+      : 'Sunucuda Resend / EmailJS yapılandırılmadığı için gerçek e-posta gönderilemedi. Kod sanal gelen kutusunda gösterilmektedir.'
+  });
+});
+
+// E-posta Doğrulama Kodunu Onayla
+router.post('/verify-email', authLimiter, (req, res) => {
+  const { email, code } = req.body || {};
+  const cleanEmail = sanitizeInput(email || '', 160).toLowerCase().trim();
+  const cleanCode = String(code || '').replace(/\D/g, '').trim();
+
+  if (!cleanEmail || cleanCode.length !== 6) {
+    return res.status(400).json({ ok: false, error: 'Geçerli bir e-posta ve 6 haneli kod girin.' });
+  }
+
+  const entry = emailOtpStore.get(cleanEmail);
+  if (!entry) {
+    return res.status(400).json({ ok: false, error: 'Aktif doğrulama kodu bulunamadı.' });
+  }
+  if (Date.now() > entry.expiresAt) {
+    emailOtpStore.delete(cleanEmail);
+    return res.status(400).json({ ok: false, error: 'Doğrulama kodunun süresi doldu.' });
+  }
+  if (entry.attemptsLeft <= 0) {
+    emailOtpStore.delete(cleanEmail);
+    return res.status(429).json({ ok: false, error: 'Çok fazla hatalı deneme yapıldı.' });
+  }
+
+  const matched = verifyPasswordScrypt(`${cleanEmail}:${cleanCode}`, entry.hash);
+  if (!matched) {
+    entry.attemptsLeft -= 1;
+    if (entry.attemptsLeft <= 0) {
+      emailOtpStore.delete(cleanEmail);
+      return res.status(400).json({ ok: false, error: 'Çok fazla hatalı deneme. Yeni kod isteyin.' });
+    }
+    emailOtpStore.set(cleanEmail, entry);
+    return res.status(400).json({
+      ok: false,
+      remainingAttempts: entry.attemptsLeft,
+      error: `Doğrulama kodu hatalı. Kalan deneme hakkı: ${entry.attemptsLeft}`
+    });
+  }
+
+  emailOtpStore.delete(cleanEmail);
+  return res.json({ ok: true, verifiedAt: new Date().toISOString() });
+});
+
 // Yeni Okur Kaydı (18+ kontrolü & Kapalı Beta Davet Kodu Doğrulaması)
 router.post('/register', authLimiter, (req, res) => {
-  const { firstName, lastName, age, email, password, inviteCode } = req.body || {};
+  const { firstName, lastName, username: requestedUsername, age, email, password, inviteCode, favoriteGenre, readingGoal, bio } = req.body || {};
   const platform = req.clientPlatform;
 
   if (!firstName || !lastName || !age || !email || !password) {
@@ -167,7 +317,24 @@ router.post('/register', authLimiter, (req, res) => {
     return res.status(400).json({ error: 'Bu e-posta adresi ile zaten kayıtlı bir hesap var.' });
   }
 
-  const username = `${cleanFirst.toLowerCase().replace(/[^a-z0-9]/g, '')}${crypto.randomInt(100, 999)}`;
+  let username = '';
+  if (requestedUsername && String(requestedUsername).trim()) {
+    const cleanRequested = sanitizeInput(requestedUsername, 30).toLowerCase().trim();
+    if (!/^[a-z0-9_.]{3,24}$/.test(cleanRequested)) {
+      return res.status(400).json({ error: 'Kullanıcı adı 3–24 karakter olmalı ve yalnızca küçük harf, rakam, nokta veya alt çizgi içermelidir.' });
+    }
+    if (users.some(u => (u.username || '').toLowerCase() === cleanRequested)) {
+      return res.status(400).json({ error: 'Bu kullanıcı adı zaten alınmış.' });
+    }
+    username = cleanRequested;
+  } else {
+    username = `${cleanFirst.toLowerCase().replace(/[^a-z0-9]/g, '')}${crypto.randomInt(100, 999)}`;
+  }
+
+  const cleanBio = sanitizeInput(bio || '', 180);
+  const cleanGenre = sanitizeInput(favoriteGenre || 'Roman', 40) || 'Roman';
+  const cleanGoal = Math.min(365, Math.max(1, parseInt(readingGoal, 10) || 24));
+
   const newUser = {
     id: `user-${crypto.randomBytes(6).toString('hex')}`,
     username,
@@ -181,16 +348,17 @@ router.post('/register', authLimiter, (req, res) => {
     isStarUser: false,
     roomCredit: 0,
     status: 'active',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&h=200&q=80',
-    bio: 'Kitap Kulübü yeni okuru.',
+    avatar: '',
+    bio: cleanBio,
+    motto: '',
     joinedDate: new Date().toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' }),
-    readingGoal: 20,
+    readingGoal: cleanGoal,
     streak: 0,
     totalReadingSeconds: 0,
     todayReadingSeconds: 0,
     todayGoalMinutes: 30,
     favoriteBookId: null,
-    favoriteGenre: 'Roman',
+    favoriteGenre: cleanGenre,
     profileTheme: 'dark',
     privacySettings: {
       isPublic: true,

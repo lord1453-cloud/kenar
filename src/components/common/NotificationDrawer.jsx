@@ -2,6 +2,7 @@ import React from 'react';
 import { Heart, MessageSquare, UserPlus, Users, Check, X, Bell, Sparkles, Plus, BookOpen } from 'lucide-react';
 import { Modal } from './Modal';
 import { useApp } from '../../context/AppContext';
+import { getUserAvatar } from '../../utils/avatarUtils';
 
 export const NotificationDrawer = () => {
   const { 
@@ -17,7 +18,7 @@ export const NotificationDrawer = () => {
     isInWishlist
   } = useApp();
 
-  const getActor = (actorId) => users.find(u => u.id === actorId);
+  const getActor = (notif) => users.find(u => u.id === (notif.actorId || notif.fromUserId));
 
   const getIcon = (type) => {
     switch (type) {
@@ -79,7 +80,7 @@ export const NotificationDrawer = () => {
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '400px', overflowY: 'auto' }}>
             {notifications.map(notif => {
-              const actor = getActor(notif.actorId);
+              const actor = getActor(notif);
               return (
                 <div
                   key={notif.id}
@@ -98,7 +99,7 @@ export const NotificationDrawer = () => {
                 >
                   <div style={{ position: 'relative' }}>
                     <img
-                      src={actor?.avatar || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=100&h=100&q=80'}
+                      src={getUserAvatar(actor || { fullName: notif.title || 'Kenar', username: 'kenar' })}
                       alt=""
                       style={{ width: '38px', height: '38px', borderRadius: '50%', objectFit: 'cover' }}
                     />
@@ -120,7 +121,7 @@ export const NotificationDrawer = () => {
 
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <p style={{ fontSize: '0.88rem', color: 'var(--text-main)', lineHeight: 1.4 }}>
-                      {notif.text}
+                      {notif.text || notif.message}
                     </p>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '6px' }}>
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>

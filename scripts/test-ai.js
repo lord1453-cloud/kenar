@@ -27,8 +27,18 @@ import {
 import {
   askKenarAI,
   semanticSearchBooks,
-  generateRoomAIHelp
+  generateRoomAIHelp,
+  analyzeReadingHabits,
+  saveAIConfig
 } from '../src/services/aiService.js';
+import {
+  generateInitialsAvatar,
+  getUserAvatar
+} from '../src/utils/avatarUtils.js';
+import {
+  requestEmailVerification,
+  verifyEmailCode
+} from '../src/services/emailVerificationService.js';
 
 const allBooks = [...INITIAL_BOOKS, ...BOOKS_CATALOG_100];
 const allUsers = [...INITIAL_USERS, ...RICH_ADDITIONAL_USERS];
@@ -76,7 +86,16 @@ async function check(title, fn) {
 }
 
 async function main() {
-  console.log('=== KENAR AI SİTE SORU-CEVAP DOĞRULAMA TESTİ ===\n');
+  console.log('=== KENAR AI, AVATAR & E-POSTA DOĞRULAMA TESTİ ===\n');
+
+  // Testlerde harici ağ/rate-limit bağımlılığını kapat (deterministik yerel motor)
+  const memStorage = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (memStorage.has(k) ? memStorage.get(k) : null),
+    setItem: (k, v) => memStorage.set(k, String(v)),
+    removeItem: (k) => memStorage.delete(k)
+  };
+  await saveAIConfig({ provider: 'builtin' });
 
   // 1. Gürültü reddi (eski bug: alakasız sorulara 3 rastgele kitap dönüyordu)
   await check('Semantik arama site sorusu için rastgele kitap eşleştirmiyor', () => {
@@ -269,6 +288,97 @@ async function main() {
     const qA = await generateRoomAIHelp({ mode: 'question', room: trRoom, messages: trMsgs, book: allBooks.find(b => b.id === trRoom.bookId), previousAiCount: 0 });
     const qB = await generateRoomAIHelp({ mode: 'question', room: trRoom, messages: trMsgs, book: allBooks.find(b => b.id === trRoom.bookId), previousAiCount: 1 });
     assert.notStrictEqual(qA.text, qB.text);
+  });
+
+  // 9. Günlük konuşma diliyle daha önce başarısız olan 9 soru
+  const colloquialCases = [
+    { q: 'burda neler yapiliyor', checkFn: (r) => r.reply.includes('Kenar') && r.reply.includes('Kitap Odaları') },
+    { q: 'hesabimi nasil silerim', checkFn: (r) => r.reply.includes('localStorage') || r.reply.includes('Çıkış Yap') },
+    { q: 'nasil mesaj atarim', checkFn: (r) => r.reply.includes('Kitap Odaları') && r.reply.includes('DM') },
+    { q: 'kitap nasil okurum burda', checkFn: (r) => r.reply.includes('PDF') && r.reply.includes('Okuma Takvimi') },
+    { q: 'kac kisi var sitede', checkFn: (r) => r.reply.includes('okur') && r.reply.includes('kayıt') },
+    { q: 'bana siteyi anlat', checkFn: (r) => r.reply.includes('Kenar') && r.reply.includes('Keşfet') },
+    { q: 'ai neden sacma cevap veriyor', checkFn: (r) => r.reply.includes('halüsinasyon') || r.reply.includes('API Motoru') },
+    { q: 'kitap yukleyebilir miyim kendi kitabimi ekleyebilir miyim', checkFn: (r) => r.reply.includes('PDF') && r.reply.includes('Okuma Takvimi') },
+    { q: 'siteyi kim yapti kurucusu kim', checkFn: (r) => r.reply.includes('Kurucu') && r.reply.includes('create-founder') },
+    { q: 'sifremi unuttum ne yapicam', checkFn: (r) => r.reply.includes('Şifremi Unuttum') && r.reply.includes('Güvenlik') },
+    { q: 'eposta onay kodu gelmedi', checkFn: (r) => r.reply.includes('EmailJS') && r.reply.includes('Sanal Gelen Kutusu') }
+  ];
+
+  for (const tc of colloquialCases) {
+    await check(`Günlük soru doğru & kitapsız: "${tc.q}"`, async () => {
+      const r = await askKenarAI(tc.q, context);
+      assert.strictEqual(r.recommendedBooks.length, 0, `Beklenen 0 kitap, dönen: ${r.recommendedBooks.map(x => x.book?.title).join(', ')}`);
+      assert.ok(tc.checkFn(r), `Yanıt beklenen içeriği taşımıyor: ${r.reply.slice(0, 140)}`);
+    });
+  }
+
+  // 10. Sıfır profilli yeni kullanıcıda sahte istatistik (14 gün / 34 sf/sa) yok
+  await check('Yeni kullanıcı istatistikleri tamamen sıfır (14 gün / 34 sf/sa yok)', async () => {
+    const newUser = {
+      id: 'user-fresh-1',
+      firstName: 'Deniz',
+      fullName: 'Deniz Test',
+      username: 'deniz_test',
+      role: 'user',
+      streak: 0,
+      totalReadingSeconds: 0,
+      todayReadingSeconds: 0,
+      readingGoal: 12,
+      favoriteGenre: 'Roman'
+    };
+    const report = analyzeReadingHabits(newUser, [], allBooks, []);
+    assert.strictEqual(report.streak, 0);
+    assert.strictEqual(report.totalMinutes, 0);
+    assert.strictEqual(report.avgPagesPerHour, 0);
+    assert.ok(!report.coachSummary.includes('14') && !report.coachSummary.includes('34'));
+
+    const aiReport = await askKenarAI('Okuma istatistiklerim nasıl?', {
+      ...context,
+      currentUser: newUser,
+      userBooks: [],
+      readingSessions: []
+    });
+    assert.ok(aiReport.reply.includes('0 gün') && aiReport.reply.includes('Henüz ölçülmedi'));
+    assert.ok(!aiReport.reply.includes('14 gün') && !aiReport.reply.includes('34 sayfa'));
+  });
+
+  // 11. Kişisel baş harf avatar üreticisi (stok Unsplash kadın fotoğrafı yok)
+  await check('generateInitialsAvatar ve getUserAvatar SVG data URI üretiyor', () => {
+    const svgUri = generateInitialsAvatar('Mehmet Demir', 'mehmet_d');
+    assert.ok(svgUri.startsWith('data:image/svg+xml;utf8,'));
+    assert.ok(decodeURIComponent(svgUri).includes('>MD<'));
+    assert.ok(!svgUri.includes('unsplash'));
+
+    const fallback = getUserAvatar({ fullName: 'Ahmet Kaya', username: 'akaya', avatar: '' });
+    assert.ok(fallback.startsWith('data:image/svg+xml;utf8,'));
+    assert.ok(decodeURIComponent(fallback).includes('>AK<'));
+
+    const custom = getUserAvatar({ fullName: 'Ahmet', avatar: 'https://example.com/me.png' });
+    assert.strictEqual(custom, 'https://example.com/me.png');
+  });
+
+  // 12. E-posta doğrulama servisi (yanlış kod reddedilir, doğru 6 haneli kod onaylanır)
+  await check('E-posta OTP doğrulama akışı (yanlış ret, doğru onay)', async () => {
+    const email = 'yeniokur@ornek.com';
+    const sendRes = await requestEmailVerification({ email, fullName: 'Yeni Okur', force: true });
+    assert.strictEqual(sendRes.ok, true);
+    assert.strictEqual(sendRes.deliveredViaEmail, false);
+    assert.strictEqual(sendRes.channel, 'local-preview');
+    assert.ok(/^\d{6}$/.test(sendRes.previewCode), `6 haneli kod bekleniyordu: ${sendRes.previewCode}`);
+
+    const wrongCode = sendRes.previewCode === '000000' ? '111111' : '000000';
+    const badRes = await verifyEmailCode({ email, code: wrongCode });
+    assert.strictEqual(badRes.ok, false);
+    assert.strictEqual(badRes.remainingAttempts, 4);
+
+    const okRes = await verifyEmailCode({ email, code: sendRes.previewCode });
+    assert.strictEqual(okRes.ok, true);
+    assert.ok(okRes.verifiedAt);
+
+    // Aynı kod tekrar kullanılamaz
+    const replayRes = await verifyEmailCode({ email, code: sendRes.previewCode });
+    assert.strictEqual(replayRes.ok, false);
   });
 
   console.log(`\nSONUÇ: ${passed} / ${passed + failed} test geçti.`);
